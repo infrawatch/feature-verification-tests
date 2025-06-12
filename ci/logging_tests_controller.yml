@@ -7,12 +7,50 @@
     - vars/defaults.yml
     - vars/osp18_env.yml
   vars:
-    common_pod_test_id: "RHOSO-12672"
     common_pod_status_str: "Running"
-    common_pod_nspace: openstack-operators
     common_pod_list:
-      - telemetry-operator-controller-manager
-      - openstack-operator-controller-manager
+      # openstack-operators
+      - name: telemetry-operator-controller-manager
+        nspace: openstack-operators
+      - name: openstack-operator-controller-manager
+        nspace: openstack-operators
+      # openstack
+      - name: openstackclient
+        nspace: openstack
+      # openshift-operators-redhat
+      - name: loki-operator-controller-manager
+        nspace: openshift-operators-redhat
+      # openshift-logging
+      ### see JIRA LOG-5431 if pods not running
+      - name: cluster-logging-operator
+        nspace: openshift-logging
+      - name: logging-loki-compactor
+        nspace: openshift-logging
+      - name: logging-loki-distributor
+        nspace: openshift-logging
+      #- name: logging-loki-gateway
+      #  nspace: openshift-logging
+      #  test_id: "RHOSO-12676"
+      - name: logging-loki-index-gateway
+        nspace: openshift-logging
+      - name: logging-loki-ingester
+        nspace: openshift-logging
+      - name: logging-loki-querier
+        nspace: openshift-logging
+      - name: logging-loki-query-frontend
+        nspace: openshift-logging
+      - name: collector
+        nspace: openshift-logging
+      # minio-dev
+      - name: minio
+        nspace: minio-dev
+      # Completed EDPM deployment pods in openstack
+      - name: logging-edpm-deployment-openstack-edpm-ipam
+        nspace: openstack
+        status_str: "Completed"
+      - name: telemetry-edpm-deployment-openstack-edpm-ipam
+        nspace: openstack
+        status_str: "Completed"
     common_subscription_test_id: "RHOSO-12678"
     common_subscription_nspace: openshift-operators-redhat
     common_subscription_list:
@@ -67,119 +105,6 @@
       - openstack-logging-openstack
   tasks:
     - name: "Verify logging infrastructure components"
-      environment:
-        KUBECONFIG: "{{ fvt_kubeconfig }}"
-        PATH: "{{ fvt_path }}"
-      ansible.builtin.import_role:
-        name: common
-
-- name: "Verify logging pods are running in openstack"
-  hosts: controller
-  gather_facts: true
-  ignore_errors: true
-  vars_files:
-    - vars/defaults.yml
-  vars:
-    common_pod_test_id: "RHOSO-12752"
-    common_pod_status_str: "Running"
-    common_pod_nspace: openstack
-    common_pod_list:
-      - openstackclient
-  tasks:
-    - name: "Verify Running Pods"
-      environment:
-        KUBECONFIG: "{{ fvt_kubeconfig }}"
-        PATH: "{{ fvt_path }}"
-      ansible.builtin.import_role:
-        name: common
-
-
-- name: "Verify logging pods are running in openshift-operators-redhat"
-  hosts: controller
-  gather_facts: true
-  ignore_errors: true
-  vars_files:
-    - vars/defaults.yml
-  vars:
-    common_pod_test_id: "RHOSO-12673"
-    common_pod_status_str: "Running"
-    common_pod_nspace: openshift-operators-redhat
-    common_pod_list:
-      - loki-operator-controller-manager
-  tasks:
-    - name: "Verify Pods running"
-      environment:
-        KUBECONFIG: "{{ fvt_kubeconfig }}"
-        PATH: "{{ fvt_path }}"
-      ansible.builtin.import_role:
-        name: common
-
-- name: "Verify logging pods are running in openshift-logging"
-  hosts: controller
-  gather_facts: true
-  ignore_errors: true
-  vars_files:
-    - vars/defaults.yml
-  vars:
-    common_pod_test_id: "RHOSO-12676"
-    common_pod_status_str: "Running"
-    common_pod_nspace: openshift-logging
-    common_pod_list:
-      - cluster-logging-operator
-      - logging-loki-compactor
-      - logging-loki-distributor
-      #- logging-loki-gateway
-      - logging-loki-index-gateway
-      - logging-loki-ingester
-      - logging-loki-querier
-      - logging-loki-query-frontend
-      - collector
-
-  ### see JIRA LOG-5431 if pods not running
-  tasks:
-    - name: "Verify Pods running"
-      environment:
-        KUBECONFIG: "{{ fvt_kubeconfig }}"
-        PATH: "{{ fvt_path }}"
-      ansible.builtin.import_role:
-        name: common
-
-- name: "Verify logging pods are running in minio-dev"
-  hosts: controller
-  gather_facts: true
-  ignore_errors: true
-  vars_files:
-    - vars/defaults.yml
-  vars:
-    common_pod_test_id: "RHOSO-12674"
-    common_pod_status_str: "Running"
-    common_pod_nspace: minio-dev
-    common_pod_list:
-      - minio
-  tasks:
-    - name: "Run pod running tests"
-      environment:
-        KUBECONFIG: "{{ fvt_kubeconfig }}"
-        PATH: "{{ fvt_path }}"
-
-      ansible.builtin.import_role:
-        name: common
-
-
-- name: "Verify logging pods have complete status in openstack"
-  hosts: controller
-  gather_facts: true
-  ignore_errors: true
-  vars_files:
-    - vars/defaults.yml
-  vars:
-    common_pod_test_id: "RHOSO-12679"
-    common_pod_nspace: openstack
-    common_pod_status_str: "Completed"
-    common_pod_list:
-      - logging-edpm-deployment-openstack-edpm-ipam
-  tasks:
-    - name: "Run pods completed tests"
       environment:
         KUBECONFIG: "{{ fvt_kubeconfig }}"
         PATH: "{{ fvt_path }}"
