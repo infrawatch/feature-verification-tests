@@ -20,3 +20,24 @@ perses_expected_dashboards:
   - openstack-node
   - openstack-rabbitmq
   - openstack-vm
+
+
+#
+# Perses CRDs provided by COO (cluster-scoped)
+#
+perses_crds:
+  - persesdashboards.perses.dev
+  - persesdatasources.perses.dev
+
+
+#
+# PersesDatasource CR name created by the telemetry-operator
+#
+perses_datasource_name: prometheus
+
+
+#
+# Dashboards to exclude from existence checks.
+# Maps to MetricStorage.spec.disabledDashboards.
+#
+perses_disabled_dashboards: []
