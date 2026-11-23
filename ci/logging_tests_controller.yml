@@ -1,7 +1,7 @@
 ---
 - name: "Verify logging projects, endpoints, credentials, nodes, pods, services, manifests and subscriptions"
   hosts: controller
-  gather_facts: no
+  gather_facts: true
   ignore_errors: true
   environment:
     KUBECONFIG: "{{ fvt_kubeconfig }}"
@@ -75,7 +75,7 @@
 
 - name: "Verify logging pods are running in openstack"
   hosts: controller
-  gather_facts: no
+  gather_facts: true
   ignore_errors: true
   vars_files:
     - vars/defaults.yml
@@ -96,7 +96,7 @@
 
 - name: "Verify logging pods are running in openshift-operators-redhat"
   hosts: controller
-  gather_facts: no
+  gather_facts: true
   ignore_errors: true
   vars_files:
     - vars/defaults.yml
@@ -116,7 +116,7 @@
 
 - name: "Verify logging pods are running in openshift-logging"
   hosts: controller
-  gather_facts: no
+  gather_facts: true
   ignore_errors: true
   vars_files:
     - vars/defaults.yml
@@ -146,7 +146,7 @@
 
 - name: "Verify logging pods are running in minio-dev"
   hosts: controller
-  gather_facts: no
+  gather_facts: true
   ignore_errors: true
   vars_files:
     - vars/defaults.yml
@@ -167,7 +167,7 @@
 
 - name: "Verify logging pods have complete status in openstack"
   hosts: controller
-  gather_facts: no
+  gather_facts: true
   ignore_errors: true
   vars_files:
     - vars/defaults.yml
@@ -187,7 +187,7 @@
 
 - name: "Verify the crds exist"
   hosts: controller
-  gather_facts: no
+  gather_facts: true
   ignore_errors: true
   vars_files:
     - vars/defaults.yml

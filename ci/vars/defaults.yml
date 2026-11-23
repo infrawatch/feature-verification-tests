@@ -7,23 +7,24 @@
 # or via the artifacts/parameters files) and are picked up here unchanged; when
 # they are absent, each var falls back to something sensible for a local run.
 #
-# lookup('env', ...) is used instead of ansible_env so that these also resolve
-# in plays that run with gather_facts: no. The values are resolved on the
-# Ansible controller, which matches how the cifmw_* vars are passed in CI.
+# The local fallbacks use ansible_user_dir (the home directory of the user the
+# play runs as), so every play that consumes these vars must gather facts.
+# The values are resolved on the Ansible controller, which matches how the
+# cifmw_* vars are passed in CI.
 #
 
 # Path to the kubeconfig for the OpenShift cluster under test.
 fvt_kubeconfig: >-
   {{ cifmw_openshift_kubeconfig |
      default(lookup('env', 'KUBECONFIG') |
-             default(lookup('env', 'HOME') ~ '/.kube/config', true), true) }}
+             default(ansible_user_dir ~ '/.kube/config', true), true) }}
 
 # PATH the tests run with. Must contain the oc binary.
 fvt_path: "{{ cifmw_path | default(lookup('env', 'PATH'), true) }}"
 
 # Base directory for CI artifacts and test parameters.
 fvt_basedir: >-
-  {{ cifmw_basedir | default(lookup('env', 'HOME') ~ '/ci-framework-data', true) }}
+  {{ cifmw_basedir | default(ansible_user_dir ~ '/ci-framework-data', true) }}
 
 # Directory where the JUnit XML results are written and read back from by
 # ci/report_result.yml. In CI this resolves to
@@ -43,4 +44,4 @@ fvt_ocp_password: >-
 # Off by default locally: provide the VM yourself, or set this to true and
 # point install_yamls_dir at a checkout.
 fvt_create_test_vm: "{{ zuul is defined }}"
-install_yamls_dir: "{{ lookup('env', 'HOME') ~ '/install_yamls' }}"
+install_yamls_dir: "{{ ansible_user_dir ~ '/install_yamls' }}"

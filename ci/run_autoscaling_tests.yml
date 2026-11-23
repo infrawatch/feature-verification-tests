@@ -53,7 +53,7 @@
           community.general.make:
             chdir: >-
               {%- if zuul is defined -%}
-              {{ lookup('env', 'HOME') }}/{{ zuul.projects["github.com/openstack-k8s-operators/install_yamls"].src_dir }}/devsetup
+              {{ ansible_user_dir }}/{{ zuul.projects["github.com/openstack-k8s-operators/install_yamls"].src_dir }}/devsetup
               {%- else -%}
               {{ install_yamls_dir }}/devsetup
               {%- endif -%}
