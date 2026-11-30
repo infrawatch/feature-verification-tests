@@ -380,6 +380,7 @@
               # Run this job for changes to the volume_pool_metrics test changes as this is
               # the only job, where those tests get executed.
               - ^roles/telemetry_verify_metrics/tasks/verify_ceilometer_volume_pool_metrics.yml$
+              - .zuul.yaml
         - functional-perses-tests-osp19:
             voting: false
             files:
