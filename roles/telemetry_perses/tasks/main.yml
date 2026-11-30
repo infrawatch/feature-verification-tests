@@ -24,3 +24,8 @@
     file: verify_disabled_dashboards.yml
   when: perses_disabled_dashboards | length > 0
   tags: test
+
+- name: Verify Perses API serves each dashboard
+  ansible.builtin.include_tasks:
+    file: verify_api.yml
+  tags: test

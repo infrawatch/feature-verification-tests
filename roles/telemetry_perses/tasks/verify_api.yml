@@ -1,0 +1,39 @@
+---
+#
+# Layer 1: Verify the Perses API serves each expected dashboard.
+#
+# Queries the Perses server inside the cluster via the perses service
+# in openshift-operators namespace. A dashboard that exists as a CR
+# but is rejected by Perses (bad spec, never synced) will fail here.
+#
+- name: Get the Perses server pod name
+  ansible.builtin.command: >
+    oc get pod -n openshift-operators
+    -l app.kubernetes.io/name=perses
+    -o jsonpath={.items[0].metadata.name}
+  register: perses_pod
+  changed_when: false
+
+- name: Query Perses API for each expected dashboard
+  ansible.builtin.command: >
+    oc exec {{ perses_pod.stdout }}
+    -n openshift-operators --
+    curl -sf
+    http://localhost:8080/api/v1/projects/{{ perses_project }}/dashboards/{{ item }}
+  register: perses_api_results
+  changed_when: false
+  failed_when: false
+  loop: "{{ perses_expected_dashboards }}"
+
+- name: TEST Perses API serves dashboard {{ item.item }}
+  ansible.builtin.assert:
+    that:
+      - item.rc == 0
+      - item.stdout | length > 0
+    success_msg: "Perses API serves dashboard {{ item.item }}"
+    fail_msg: >-
+      Perses API did not serve dashboard {{ item.item }}.
+      rc={{ item.rc }}, stderr={{ item.stderr | default('') }}
+  loop: "{{ perses_api_results.results }}"
+  loop_control:
+    label: "{{ item.item }}"
