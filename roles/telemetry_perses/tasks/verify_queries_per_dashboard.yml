@@ -1,0 +1,88 @@
+---
+#
+# Run query validation for a single dashboard.
+# Called in a loop from verify_queries.yml with dashboard_name set.
+#
+- name: "Extract spec JSON for {{ dashboard_name }}"
+  ansible.builtin.shell: >
+    oc get persesdashboard {{ dashboard_name }}
+    -n {{ perses_project }}
+    -o jsonpath='{.spec}'
+    > {{ queries_tmpdir.path }}/{{ dashboard_name }}_spec.json
+  changed_when: false
+
+- name: "Extract PromQL queries from {{ dashboard_name }}"
+  ansible.builtin.shell: >
+    python3 {{ queries_tmpdir.path }}/extract_queries.py {{ dashboard_name }}
+    < {{ queries_tmpdir.path }}/{{ dashboard_name }}_spec.json
+  register: extracted_queries
+  changed_when: false
+
+- name: "Set queries list for {{ dashboard_name }}"
+  ansible.builtin.set_fact:
+    dashboard_queries: >-
+      {{ extracted_queries.stdout_lines | map('from_json') | list }}
+
+- name: "Show extracted queries for {{ dashboard_name }}"
+  ansible.builtin.debug:
+    msg: "Found {{ dashboard_queries | length }} queries in {{ dashboard_name }}"
+
+- name: "Skip query check if no queries found for {{ dashboard_name }}"
+  ansible.builtin.debug:
+    msg: "No PromQL queries found in {{ dashboard_name }}, skipping query verification"
+  when: dashboard_queries | length == 0
+
+- name: "Query Prometheus for each panel in {{ dashboard_name }}"
+  ansible.builtin.shell: >
+    oc exec -i prometheus-metric-storage-0
+    -n openstack
+    -c prometheus --
+    curl -sf -G
+    'https://metric-storage-prometheus:9090/api/v1/query'
+    --data-urlencode 'query={{ item.query }}'
+    -k
+  register: query_results
+  changed_when: false
+  failed_when: false
+  loop: "{{ dashboard_queries }}"
+  loop_control:
+    label: "{{ item.dashboard }}:{{ item.panel }}"
+  when: dashboard_queries | length > 0
+
+- name: "Parse query results for {{ dashboard_name }}"
+  ansible.builtin.set_fact:
+    query_failures: >-
+      {{ query_failures | default([]) +
+         (query_results.results | default([])
+           | rejectattr('skipped', 'defined')
+           | selectattr('rc', 'defined')
+           | list
+           | map('dict2items')
+           | list
+           | zip(query_results.results | default([])
+               | rejectattr('skipped', 'defined')
+               | list)
+           | list
+           | json_query('[*]')
+           | list
+           | default([], true))
+      }}
+  when: false
+
+- name: "TEST Dashboard queries return data for {{ dashboard_name }}"
+  ansible.builtin.assert:
+    that:
+      - item.rc == 0
+      - (item.stdout | from_json).data.result | length > 0
+        or item.item.dashboard + ':' + item.item.panel in (perses_empty_query_allowlist | default([]))
+    success_msg: >-
+      Query in {{ item.item.dashboard }}:{{ item.item.panel }} returned data
+    fail_msg: >-
+      Query in {{ item.item.dashboard }}:{{ item.item.panel }} returned no data.
+      Query: {{ item.item.raw_query }}
+  loop: "{{ query_results.results | default([]) | rejectattr('skipped', 'defined') | list }}"
+  loop_control:
+    label: "{{ item.item.dashboard }}:{{ item.item.panel }}"
+  when:
+    - dashboard_queries | length > 0
+    - item.rc is defined

@@ -55,3 +55,11 @@ perses_legacy_configmaps:
   - grafana-dashboard-openstack-rabbitmq
   - grafana-dashboard-openstack-network-traffic
   - grafana-dashboard-openstack-openstack-network
+
+
+#
+# Layer 3: Per-dashboard allowlist for queries that may return no data.
+# Format: "dashboard_name:panel_title"
+# Queries matching these are allowed to return empty results.
+#
+perses_empty_query_allowlist: []

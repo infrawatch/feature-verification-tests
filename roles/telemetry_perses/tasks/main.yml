@@ -24,3 +24,9 @@
     file: verify_disabled_dashboards.yml
   when: perses_disabled_dashboards | length > 0
   tags: test
+
+- name: Verify dashboard queries return data from Prometheus
+  ansible.builtin.include_tasks:
+    file: verify_queries.yml
+  when: run_perses_query_check | default(true) | bool
+  tags: test
