@@ -21,6 +21,26 @@
         nodes:
           - crc
 
+- nodeset:
+    name: telemetry-operator-all-the-features-ocp-22
+    # OSP19/RHOSO-19 counterpart of telemetry-operator-all-the-features:
+    # CentOS 10 Stream hosts and an OCP 4.22 4xl CRC, to account for
+    # openshift monitoring and autoscaling being deployed.
+    nodes:
+      - name: controller
+        label: cloud-centos-10-stream-tripleo-medium
+      - name: compute-0
+        label: cloud-centos-10-stream-tripleo
+      - name: crc
+        label: crc-cloud-ocp-4-22-1-4xl
+    groups:
+      - name: computes
+        nodes:
+          - compute-0
+      - name: ocps
+        nodes:
+          - crc
+
 - job:
     name: telemetry-container-image-content-provider
     parent: cifmw-base-minimal
