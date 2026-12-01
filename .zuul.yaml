@@ -22,7 +22,7 @@
           - crc
 
 - nodeset:
-    name: telemetry-operator-all-the-features-ocp-22
+    name: telemetry-operator-all-the-features-ocp-422
     # OSP19/RHOSO-19 counterpart of telemetry-operator-all-the-features:
     # CentOS 10 Stream hosts and an OCP 4.22 4xl CRC, to account for
     # openshift monitoring and autoscaling being deployed.
@@ -79,7 +79,7 @@
       - name: telemetry-container-image-content-provider
         soft: true
     parent: telemetry-operator-multinode-autoscaling
-    nodeset: telemetry-operator-all-the-features
+    nodeset: telemetry-operator-all-the-features-ocp-422
     description: |
       Run autoscaling functional tests, tempest tests, metrics
       functional tests, graphing functional tests and logging functional tests on
