@@ -226,6 +226,41 @@
         override-checkout: 18-stable
 
 - job:
+    name: telemetry-s2i-content-provider
+    parent: s2i-openstack-container-content-provider
+    description: |
+      S2I content provider for the telemetry services.
+
+      Rebuilds the ceilometer, aodh and cloudkitty service images used by
+      the telemetry functional tests, but only when the change under test
+      has a Depends-On on one of those source projects or on the
+      s2i-openstack-containers repository.  A change with no such Depends-On
+      builds nothing and the job succeeds, so the dependent functional test
+      job uses the published container images.
+
+      Only the affected images are rebuilt.  An opendev Depends-On rebuilds
+      its component's images; an s2i repository Depends-On is mapped through
+      the files the change touches (containers/<component>/<image>/... selects
+      one image, other files under the component select all of its images).
+      Shared build inputs, or changes whose files cannot be classified,
+      rebuild every telemetry image.
+
+      A `Depends-On:` change is checked out and staged into the container
+      build contexts by Zuul, so the rebuilt images contain the change.
+      (This does not require the projects to be listed in required-projects.)
+
+      Initial draft: this job belongs in the telemetry-operator repository,
+      next to the other telemetry CI jobs, and is only defined here so the
+      functional tests can use it.  It is self-contained and can be moved
+      verbatim.
+    run:
+      # Replaces the inherited run playbook: the conditional check and the
+      # image selection live here because a pre-run playbook cannot skip the
+      # build.  The run playbook sets `s2i_ci_images` to the affected targets,
+      # so no `s2i_ci_images` var is set on the job.
+      - ci/playbooks/telemetry-s2i-content-provider-run.yml
+
+- job:
     name: functional-chargeback-tests-osp19
     parent: telemetry-operator-multinode-cloudkitty
     description: |
@@ -371,6 +406,16 @@
               - ^ci/logging_tests_computes.yml$
               - ^ci/logging_tests_controller.yml$
               - ^ci/report_result.yml$
+        - telemetry-s2i-content-provider:
+            # Keep in sync with the files matcher of the job below: the
+            # provider only needs to run when its consumer runs. It is a
+            # named job because the image selection belongs to the provider,
+            # not to the pipeline; it rebuilds the ceilometer, aodh and
+            # cloudkitty service images, so a Depends-On on any of those
+            # projects is compiled into the images.
+            files:
+              - ^roles/telemetry_verify_metrics/tasks/verify_ceilometer_volume_pool_metrics.yml$
+
         - functional-periodic-telemetry-with-ceph:
             files:
               # Run this job for changes to the volume_pool_metrics test changes as this is
