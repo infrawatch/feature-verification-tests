@@ -4,17 +4,18 @@
 #
 # 1. Pick two dashboards from the currently available ones
 # 2. Patch OSCP to add them to disabledDashboards
-# 3. Wait for MetricStorage to reconcile
+# 3. Wait for MetricStorage to pick up the change
 # 4. Verify the selected dashboards are removed
 # 5. Restore disabledDashboards to empty
-# 6. Wait for MetricStorage to reconcile
+# 6. Wait for MetricStorage to pick up the restore
 # 7. Verify the dashboards are available again
 #
 
 - name: Get currently available PersesDashboards
   ansible.builtin.command: >
-    oc get persesdashboards -n {{ perses_project }}
-    -o jsonpath={range .items[*]}{.metadata.name}{"\n"}{end}
+    oc get persesdashboards
+    --namespace={{ perses_project }}
+    --output=jsonpath='{range .items[*]}{.metadata.name}{"\n"}{end}'
   register: available_dashboards
   changed_when: false
 
@@ -28,8 +29,8 @@
 
 - name: Get the OSCP resource name
   ansible.builtin.command: >
-    oc get oscp -n openstack
-    -o jsonpath={.items[0].metadata.name}
+    oc get oscp --namespace=openstack
+    --output=jsonpath='{.items[0].metadata.name}'
   register: oscp_name
   changed_when: false
 
@@ -38,37 +39,40 @@
 - name: Patch OSCP to disable selected dashboards
   ansible.builtin.command: >
     oc patch oscp {{ oscp_name.stdout }}
-    -n openstack --type merge
+    --namespace=openstack --type merge
     -p '{"spec":{"telemetry":{"template":{"metricStorage":{"disabledDashboards":{{ dashboards_to_disable | to_json }}}}}}}'
   register: patch_disable
   changed_when: patch_disable.rc == 0
 
-- name: Wait for MetricStorage to reconcile after disabling dashboards
+- name: Wait for MetricStorage to pick up the disabledDashboards change
   ansible.builtin.command: >
     oc get metricstorage metric-storage
-    -o jsonpath='{.status.conditions[?(@.type=="Ready")].status}'
-  register: metricstorage_ready
+    --output=jsonpath='{.spec.disabledDashboards}'
+  register: ms_disabled
   changed_when: false
   retries: 30
   delay: 10
-  until: metricstorage_ready.stdout == "True"
+  until: (ms_disabled.stdout | default('[]', true) | from_json | sort) == (dashboards_to_disable | sort)
 
 - name: Wait for disabled dashboards to be removed
   ansible.builtin.command: >
     oc get persesdashboard {{ item }}
-    -n {{ perses_project }}
+    --namespace={{ perses_project }}
   register: disabled_check
   changed_when: false
   failed_when: false
   retries: 12
   delay: 5
-  until: disabled_check.rc != 0
+  until: disabled_check.rc != 0 and 'NotFound' in disabled_check.stderr
   loop: "{{ dashboards_to_disable }}"
+  loop_control:
+    label: "{{ item }}"
 
 - name: TEST Verify disabled dashboards are removed
   ansible.builtin.assert:
     that:
       - item.rc != 0
+      - "'NotFound' in item.stderr"
     success_msg: "Dashboard {{ item.item }} correctly removed after disabling"
     fail_msg: >-
       Dashboard {{ item.item }} still exists after being added
@@ -82,25 +86,25 @@
 - name: Patch OSCP to clear disabledDashboards
   ansible.builtin.command: >
     oc patch oscp {{ oscp_name.stdout }}
-    -n openstack --type merge
+    --namespace=openstack --type merge
     -p '{"spec":{"telemetry":{"template":{"metricStorage":{"disabledDashboards":[]}}}}}'
   register: patch_restore
   changed_when: patch_restore.rc == 0
 
-- name: Wait for MetricStorage to reconcile after restoring dashboards
+- name: Wait for MetricStorage to pick up the disabledDashboards restore
   ansible.builtin.command: >
     oc get metricstorage metric-storage
-    -o jsonpath='{.status.conditions[?(@.type=="Ready")].status}'
-  register: metricstorage_restored
+    --output=jsonpath='{.spec.disabledDashboards}'
+  register: ms_restored
   changed_when: false
   retries: 30
   delay: 10
-  until: metricstorage_restored.stdout == "True"
+  until: ms_restored.stdout == '' or (ms_restored.stdout | from_json | length == 0)
 
 - name: Wait for restored dashboards to reappear
   ansible.builtin.command: >
     oc get persesdashboard {{ item }}
-    -n {{ perses_project }}
+    --namespace={{ perses_project }}
   register: restored_check
   changed_when: false
   failed_when: false
@@ -108,6 +112,8 @@
   delay: 5
   until: restored_check.rc == 0
   loop: "{{ dashboards_to_disable }}"
+  loop_control:
+    label: "{{ item }}"
 
 - name: TEST Verify dashboards are restored after clearing disabledDashboards
   ansible.builtin.assert:
