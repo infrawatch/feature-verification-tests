@@ -2,11 +2,8 @@
 - name: Run Perses dashboards tests
   hosts: "{{ cifmw_target_hook_host | default('localhost') }}"
   gather_facts: true
-  environment:
-    KUBECONFIG: "{{ cifmw_openshift_kubeconfig }}"
-    PATH: "{{ cifmw_path }}"
   vars_files:
-    - vars/common.yml
+    - vars/defaults.yml
   pre_tasks:
     - name: Notify if perses test is skipped by run_perses_test variable
       ansible.builtin.debug:
@@ -25,6 +22,9 @@
         -o jsonpath='{.items[0].spec.telemetry.template.metricStorage.dashboardsEnabled}'
       register: dashboard_status
       changed_when: false
+      environment:
+        KUBECONFIG: "{{ fvt_kubeconfig }}"
+        PATH: "{{ fvt_path }}"
 
     - name: Set fact if dashboards are enabled
       ansible.builtin.set_fact:
@@ -54,6 +54,9 @@
       register: perses_uiplugin
       changed_when: false
       failed_when: false
+      environment:
+        KUBECONFIG: "{{ fvt_kubeconfig }}"
+        PATH: "{{ fvt_path }}"
 
     - name: Set fact if the Perses backend is enabled
       ansible.builtin.set_fact:
@@ -75,3 +78,6 @@
     - name: Run Perses dashboards tests
       ansible.builtin.import_role:
         name: telemetry_perses
+      environment:
+        KUBECONFIG: "{{ fvt_kubeconfig }}"
+        PATH: "{{ fvt_path }}"

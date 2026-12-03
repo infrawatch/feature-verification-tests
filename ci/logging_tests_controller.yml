@@ -3,9 +3,6 @@
   hosts: controller
   gather_facts: true
   ignore_errors: true
-  environment:
-    KUBECONFIG: "{{ fvt_kubeconfig }}"
-    PATH: "{{ fvt_path }}"
   vars_files:
     - vars/defaults.yml
     - vars/osp18_env.yml
@@ -70,6 +67,9 @@
       - openstack-logging-openstack
   tasks:
     - name: "Verify logging infrastructure components"
+      environment:
+        KUBECONFIG: "{{ fvt_kubeconfig }}"
+        PATH: "{{ fvt_path }}"
       ansible.builtin.import_role:
         name: common
 
@@ -79,9 +79,6 @@
   ignore_errors: true
   vars_files:
     - vars/defaults.yml
-  environment:
-    KUBECONFIG: "{{ fvt_kubeconfig }}"
-    PATH: "{{ fvt_path }}"
   vars:
     common_pod_test_id: "RHOSO-12752"
     common_pod_status_str: "Running"
@@ -90,6 +87,9 @@
       - openstackclient
   tasks:
     - name: "Verify Running Pods"
+      environment:
+        KUBECONFIG: "{{ fvt_kubeconfig }}"
+        PATH: "{{ fvt_path }}"
       ansible.builtin.import_role:
         name: common
 
@@ -100,9 +100,6 @@
   ignore_errors: true
   vars_files:
     - vars/defaults.yml
-  environment:
-    KUBECONFIG: "{{ fvt_kubeconfig }}"
-    PATH: "{{ fvt_path }}"
   vars:
     common_pod_test_id: "RHOSO-12673"
     common_pod_status_str: "Running"
@@ -111,6 +108,9 @@
       - loki-operator-controller-manager
   tasks:
     - name: "Verify Pods running"
+      environment:
+        KUBECONFIG: "{{ fvt_kubeconfig }}"
+        PATH: "{{ fvt_path }}"
       ansible.builtin.import_role:
         name: common
 
@@ -120,9 +120,6 @@
   ignore_errors: true
   vars_files:
     - vars/defaults.yml
-  environment:
-    KUBECONFIG: "{{ fvt_kubeconfig }}"
-    PATH: "{{ fvt_path }}"
   vars:
     common_pod_test_id: "RHOSO-12676"
     common_pod_status_str: "Running"
@@ -141,6 +138,9 @@
   ### see JIRA LOG-5431 if pods not running
   tasks:
     - name: "Verify Pods running"
+      environment:
+        KUBECONFIG: "{{ fvt_kubeconfig }}"
+        PATH: "{{ fvt_path }}"
       ansible.builtin.import_role:
         name: common
 
@@ -150,9 +150,6 @@
   ignore_errors: true
   vars_files:
     - vars/defaults.yml
-  environment:
-    KUBECONFIG: "{{ fvt_kubeconfig }}"
-    PATH: "{{ fvt_path }}"
   vars:
     common_pod_test_id: "RHOSO-12674"
     common_pod_status_str: "Running"
@@ -161,6 +158,10 @@
       - minio
   tasks:
     - name: "Run pod running tests"
+      environment:
+        KUBECONFIG: "{{ fvt_kubeconfig }}"
+        PATH: "{{ fvt_path }}"
+
       ansible.builtin.import_role:
         name: common
 
@@ -171,9 +172,6 @@
   ignore_errors: true
   vars_files:
     - vars/defaults.yml
-  environment:
-    KUBECONFIG: "{{ fvt_kubeconfig }}"
-    PATH: "{{ fvt_path }}"
   vars:
     common_pod_test_id: "RHOSO-12679"
     common_pod_nspace: openstack
@@ -182,6 +180,9 @@
       - logging-edpm-deployment-openstack-edpm-ipam
   tasks:
     - name: "Run pods completed tests"
+      environment:
+        KUBECONFIG: "{{ fvt_kubeconfig }}"
+        PATH: "{{ fvt_path }}"
       ansible.builtin.import_role:
         name: common
 
@@ -191,9 +192,6 @@
   ignore_errors: true
   vars_files:
     - vars/defaults.yml
-  environment:
-    KUBECONFIG: "{{ fvt_kubeconfig }}"
-    PATH: "{{ fvt_path }}"
   vars:
     common_service_test_id: "RHOSO-12749"
     common_service_nspace: openstack
@@ -210,5 +208,8 @@
       - rulerconfigs.loki.grafana.com
   tasks:
     - name: "Run Services and CRD tests"
+      environment:
+        KUBECONFIG: "{{ fvt_kubeconfig }}"
+        PATH: "{{ fvt_path }}"
       ansible.builtin.import_role:
         name: common
