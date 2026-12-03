@@ -2,9 +2,6 @@
 - name: Run telemetry autoscaling tests on osp18
   hosts:  "{{ cifmw_target_hook_host | default('localhost')  }}"
   gather_facts: true
-  environment:
-    KUBECONFIG: "{{ fvt_kubeconfig }}"
-    PATH: "{{ fvt_path }}"
   vars_files:
     - vars/defaults.yml
     - vars/osp18_env.yml
@@ -23,6 +20,9 @@
         oc get oscp -n openstack -o jsonpath='{.items[0].spec.telemetry.template.autoscaling.enabled}'
       register: autoscaling_status
       changed_when: false
+      environment:
+        KUBECONFIG: "{{ fvt_kubeconfig }}"
+        PATH: "{{ fvt_path }}"
 
     - name: "Set fact if autoscaling is enabled"
       ansible.builtin.set_fact:
@@ -38,7 +38,10 @@
       when: not autoscaling_enabled | bool
 
   tasks:
-    - block:
+    - environment:
+        KUBECONFIG: "{{ fvt_kubeconfig }}"
+        PATH: "{{ fvt_path }}"
+      block:
         - name: Check whether the extra_vars parameters directory exists
           ansible.builtin.stat:
             path: "{{ fvt_basedir }}/artifacts/parameters"
@@ -59,16 +62,6 @@
               {%- endif -%}
             target: edpm_deploy_instance
           when: fvt_create_test_vm | bool
-          tags:
-            - setup
-
-        - name: Patch observabilityclient into openstackclient
-          ansible.builtin.shell:
-            cmd: |
-              oc exec -n openstack openstackclient -- python3 -m ensurepip --upgrade
-              oc exec -n openstack openstackclient -- python3 -m pip install --upgrade aodhclient
-              oc exec -n openstack openstackclient -- python3 -m pip install --upgrade python-observabilityclient
-          when: patch_observabilityclient | default(false) | bool
           tags:
             - setup
 

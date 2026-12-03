@@ -3,9 +3,6 @@
   hosts: "{{ cifmw_target_hook_host | default('localhost')  }}"
   gather_facts: true
   ignore_errors: true
-  environment:
-    KUBECONFIG: "{{ fvt_kubeconfig }}"
-    PATH: "{{ fvt_path }}"
   vars_files:
     - vars/defaults.yml
     - vars/osp18_env.yml
@@ -53,10 +50,18 @@
       - cloudkitty-public
 
   tasks:
+
     - name: "Verify cloudkitty infrastructure components"
       ansible.builtin.import_role:
         name: common
+      environment:
+        KUBECONFIG: "{{ fvt_kubeconfig }}"
+        PATH: "{{ fvt_path }}"
 
     - name: "Verify cloudkitty deployment"
       ansible.builtin.import_role:
         name: telemetry_chargeback
+      environment:
+        KUBECONFIG: "{{ fvt_kubeconfig }}"
+        PATH: "{{ fvt_path }}"
+
