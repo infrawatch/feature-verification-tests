@@ -18,3 +18,9 @@
   ansible.builtin.include_tasks:
     file: verify_disabled_dashboards.yml
   tags: test
+
+- name: Verify dashboard specs pass percli lint
+  ansible.builtin.include_tasks:
+    file: verify_lint.yml
+  when: run_perses_lint | default(true) | bool
+  tags: test
