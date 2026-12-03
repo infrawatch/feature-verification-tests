@@ -1,0 +1,67 @@
+---
+- name: Check if percli is already installed
+  ansible.builtin.stat:
+    path: /usr/local/bin/percli
+  register: percli_binary
+
+- name: Install percli
+  when: not percli_binary.stat.exists
+  block:
+    - name: Download percli release
+      ansible.builtin.get_url:
+        url: "{{ perses_percli_url }}"
+        dest: /tmp/percli.tar.gz
+        mode: '0644'
+
+    - name: Extract percli binary
+      ansible.builtin.unarchive:
+        src: /tmp/percli.tar.gz
+        dest: /tmp
+        remote_src: true
+
+    - name: Install percli to /usr/local/bin
+      ansible.builtin.copy:
+        src: /tmp/percli
+        dest: /usr/local/bin/percli
+        mode: '0755'
+        remote_src: true
+      become: true
+
+- name: Create temp directory for dashboard specs
+  ansible.builtin.tempfile:
+    state: directory
+    prefix: perses_lint_
+  register: lint_tmpdir
+
+- name: Build percli-compatible JSON for {{ item }}
+  ansible.builtin.shell: |
+    oc get persesdashboard {{ item }} \
+      -n {{ perses_project }} -o json | \
+    python3 -Ic "
+    import sys, json
+    cr = json.load(sys.stdin)
+    doc = {
+        'kind': 'Dashboard',
+        'metadata': {
+            'name': cr['metadata']['name'],
+            'project': '{{ perses_project }}'
+        },
+        'spec': cr['spec']
+    }
+    json.dump(doc, sys.stdout)
+    " > {{ lint_tmpdir.path }}/{{ item }}.json
+  changed_when: false
+  loop: "{{ perses_expected_dashboards }}"
+
+- name: TEST percli lint passes for dashboard {{ item }}
+  ansible.builtin.command: >
+    percli lint -f {{ lint_tmpdir.path }}/{{ item }}.json
+  register: lint_results
+  changed_when: false
+  failed_when: lint_results.rc != 0
+  loop: "{{ perses_expected_dashboards }}"
+
+- name: Clean up temp directory
+  ansible.builtin.file:
+    path: "{{ lint_tmpdir.path }}"
+    state: absent
