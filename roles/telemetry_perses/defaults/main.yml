@@ -20,3 +20,25 @@ perses_expected_dashboards:
   - openstack-node
   - openstack-rabbitmq
   - openstack-vm
+
+
+#
+# Perses CRDs provided by COO (cluster-scoped)
+#
+perses_crds:
+  - persesdashboards.perses.dev
+  - persesdatasources.perses.dev
+
+
+#
+# PersesDatasource CR name created by the telemetry-operator
+#
+perses_datasource_name: prometheus
+
+
+#
+# percli release archive for dashboard linting (Layer 2).
+# The archive contains the percli binary at its root.
+#
+perses_percli_url: >-
+  https://github.com/perses/perses/releases/download/v0.55.1/perses_0.55.1_linux_amd64.tar.gz
