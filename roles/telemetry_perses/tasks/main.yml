@@ -14,8 +14,7 @@
     file: verify_crs.yml
   tags: test
 
-- name: Verify disabled dashboards are absent
+- name: Verify disabledDashboards feature
   ansible.builtin.include_tasks:
     file: verify_disabled_dashboards.yml
-  when: perses_disabled_dashboards | length > 0
   tags: test

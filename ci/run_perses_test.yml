@@ -71,21 +71,6 @@
       ansible.builtin.meta: end_play
       when: not perses_enabled
 
-    # --- Read disabledDashboards ---
-    - name: Get disabledDashboards list from MetricStorage spec
-      ansible.builtin.command: >-
-        oc get oscp -n openstack
-        -o jsonpath='{.items[0].spec.telemetry.template.metricStorage.disabledDashboards}'
-      register: disabled_dashboards_raw
-      changed_when: false
-      failed_when: false
-
-    - name: Set disabledDashboards fact
-      ansible.builtin.set_fact:
-        perses_disabled_dashboards: >-
-          {{ disabled_dashboards_raw.stdout | default('[]', true) | from_json | default([], true) }}
-      when: disabled_dashboards_raw.rc == 0 and disabled_dashboards_raw.stdout | length > 0
-
   tasks:
     - name: Run Perses dashboards tests
       ansible.builtin.import_role:

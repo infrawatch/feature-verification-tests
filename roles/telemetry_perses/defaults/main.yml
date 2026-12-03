@@ -34,10 +34,3 @@ perses_crds:
 # PersesDatasource CR name created by the telemetry-operator
 #
 perses_datasource_name: prometheus
-
-
-#
-# Dashboards to exclude from existence checks.
-# Maps to MetricStorage.spec.disabledDashboards.
-#
-perses_disabled_dashboards: []
