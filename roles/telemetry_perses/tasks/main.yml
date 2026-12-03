@@ -1,4 +1,20 @@
 ---
+- name: Verify Perses CRDs are present
+  ansible.builtin.include_tasks:
+    file: verify_crds.yml
+  tags: precheck
+
+- name: Verify the PersesDatasource custom resource
+  ansible.builtin.include_tasks:
+    file: verify_datasource.yml
+  tags: test
+
 - name: Verify the PersesDashboard custom resources
   ansible.builtin.include_tasks:
     file: verify_crs.yml
+  tags: test
+
+- name: Verify disabledDashboards feature
+  ansible.builtin.include_tasks:
+    file: verify_disabled_dashboards.yml
+  tags: test
