@@ -18,3 +18,9 @@
   ansible.builtin.include_tasks:
     file: verify_disabled_dashboards.yml
   tags: test
+
+- name: Verify Perses dashboards render in the Console
+  ansible.builtin.include_tasks:
+    file: verify_cypress.yml
+  when: run_perses_cypress | default(true) | bool
+  tags: test

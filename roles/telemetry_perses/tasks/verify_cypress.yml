@@ -1,0 +1,94 @@
+---
+- name: Install Cypress dependencies
+  block:
+    - name: Install Node.js
+      ansible.builtin.dnf:
+        name: nodejs
+        state: present
+      become: true
+
+    - name: Install system dependencies for Cypress
+      ansible.builtin.dnf:
+        name:
+          - xorg-x11-server-Xvfb
+          - gtk3-devel
+          - nss
+          - alsa-lib
+        state: present
+      become: true
+
+- name: Set up Cypress test directory
+  block:
+    - name: Create Cypress test directories
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: directory
+        mode: '0755'
+      loop:
+        - "{{ perses_cypress_dir }}"
+        - "{{ perses_cypress_dir }}/cypress/integration"
+
+    - name: Create screenshot logs dir
+      ansible.builtin.file:
+        path: "{{ perses_screenshots_dir }}"
+        state: directory
+        mode: '0755'
+
+    - name: Add cypress.config.js
+      ansible.builtin.copy:
+        src: "{{ role_path }}/files/cypress.config.js"
+        dest: "{{ perses_cypress_dir }}/cypress.config.js"
+        mode: '0644'
+
+    - name: Generate Perses dashboard test from template
+      ansible.builtin.template:
+        src: "{{ role_path }}/templates/perses-dashboards.js.j2"
+        dest: "{{ perses_cypress_dir }}/cypress/integration/perses-dashboards.js"
+        mode: '0755'
+
+- name: Initialize npm project
+  ansible.builtin.command: npm init -y
+  args:
+    chdir: "{{ perses_cypress_dir }}"
+  changed_when: false
+
+- name: Install Cypress as a dev dependency
+  ansible.builtin.command: npm install cypress@{{ perses_cypress_version }} --save-dev
+  args:
+    chdir: "{{ perses_cypress_dir }}"
+  changed_when: false
+
+- name: TEST Run Perses Cypress tests
+  ansible.builtin.shell: |
+    Xvfb :99 -ac &
+    export DISPLAY=:99
+    npx cypress run
+  args:
+    chdir: "{{ perses_cypress_dir }}"
+  register: cypress_run
+  changed_when: false
+
+- name: Collect screenshots
+  ansible.builtin.copy:
+    src: "{{ perses_cypress_dir }}/cypress/screenshots/"
+    dest: "{{ perses_screenshots_dir }}"
+    mode: '0644'
+  failed_when: false
+
+- name: Collect videos
+  ansible.builtin.copy:
+    src: "{{ perses_cypress_dir }}/cypress/videos/"
+    dest: "{{ perses_screenshots_dir }}"
+    mode: '0644'
+  failed_when: false
+
+- name: Show Cypress test output
+  ansible.builtin.debug:
+    var: cypress_run.stdout_lines
+
+- name: TEST Verify all Perses Cypress tests passed
+  ansible.builtin.assert:
+    that:
+      - cypress_run.rc == 0
+    fail_msg: "Some Perses Cypress tests failed."
+    success_msg: "All Perses Cypress tests passed."
