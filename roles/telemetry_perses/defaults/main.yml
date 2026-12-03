@@ -20,3 +20,30 @@ perses_expected_dashboards:
   - openstack-node
   - openstack-rabbitmq
   - openstack-vm
+
+
+#
+# Perses CRDs provided by COO (cluster-scoped)
+#
+perses_crds:
+  - persesdashboards.perses.dev
+  - persesdatasources.perses.dev
+
+
+#
+# PersesDatasource CR name created by the telemetry-operator
+#
+perses_datasource_name: prometheus
+
+
+#
+# Cypress settings for Perses dashboard rendering tests (Layer 4).
+# Uses the same Cypress version as telemetry_graphing.
+#
+perses_cypress_version: "15.21.1"
+perses_cypress_dir: "{{ ansible_env.HOME }}/perses-cypress-tests"
+perses_screenshots_dir: >-
+  {{ ansible_env.HOME }}/ci-framework-data/tests/feature-verification-tests/perses-screenshots
+perses_console_url: https://console-openshift-console.apps-crc.testing
+perses_oauth_url: https://oauth-openshift.apps-crc.testing
+perses_dashboards_path: /monitoring/v2/dashboards
