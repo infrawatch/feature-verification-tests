@@ -7,9 +7,11 @@
   ansible.builtin.set_fact:
     month_start: >-
       {{ lookup('pipe', 'date -u +%Y-%m-01T00:00:00Z') }}
+    # .timestamp() keeps the value in UTC; strftime('%s') would apply the
+    # host's local timezone to the tz-aware datetime.
     month_start_ns: >-
       {{ (lookup('pipe', 'date -u +%Y-%m-01T00:00:00Z') |
-         to_datetime('%Y-%m-%dT%H:%M:%S%z')).strftime('%s') | int * 1000000000 }}
+         to_datetime('%Y-%m-%dT%H:%M:%S%z')).timestamp() | int * 1000000000 }}
     month_end: >-
       {{ lookup('pipe', 'date -u +%Y-%m-%dT%H:%M:%S%z') }}
     month_end_ns: >-
@@ -33,26 +35,36 @@
 - name: "TEST Retrieve Logs from Loki via API - {{ scenario_name }}"
   block:
     - name: "Query Loki API for current month data - {{ scenario_name }}"
-      ansible.builtin.uri:
-        url: "{{ loki_query_url }}?query={{ total_rate_logql_query | urlencode }}&start={{ month_start_ns }}&end={{ month_end_ns }}&limit={{ limit }}"
-        method: GET
-        client_cert: "{{ cert_dir }}/tls.crt"
-        client_key: "{{ cert_dir }}/tls.key"
-        ca_path: "{{ cert_dir }}/ca.crt"
-        validate_certs: false
-        return_content: true
-        body_format: json
+      ansible.builtin.command:
+        cmd: >
+          oc exec -n {{ cloudkitty_namespace }} {{ openstackpod }} --
+          curl -s -S --fail --get
+          --connect-timeout {{ loki_connect_timeout }}
+          --max-time {{ loki_request_timeout }}
+          --cert {{ loki_api_cert_dir }}/tls.crt
+          --key {{ loki_api_cert_dir }}/tls.key
+          --cacert {{ loki_api_cert_dir }}/service-ca.crt
+          --data-urlencode 'query={{ total_rate_logql_query }}'
+          --data-urlencode 'start={{ month_start_ns }}'
+          --data-urlencode 'end={{ month_end_ns }}'
+          --data-urlencode 'limit={{ limit }}'
+          {{ loki_query_url }}
       register: loki_response
+      changed_when: false
       until:
-        - loki_response.status == 200
-        - loki_response.json.status == 'success'
-        - loki_response.json.data.result | length > 0
-      retries: 10
-      delay: 30
+        - loki_response.rc == 0
+        - (loki_response.stdout | from_json).status == 'success'
+        - (loki_response.stdout | from_json).data.result | length > 0
+      retries: "{{ loki_query_retries }}"
+      delay: "{{ loki_query_delay }}"
+
+    - name: "Parse Loki query response - {{ scenario_name }}"
+      ansible.builtin.set_fact:
+        loki_response_json: "{{ loki_response.stdout | from_json }}"
 
     - name: "Save Loki Data to JSON file - {{ scenario_name }}"
       ansible.builtin.copy:
-        content: "{{ loki_response.json | to_json }}"
+        content: "{{ loki_response_json | to_json }}"
         dest: "{{ cloudkitty_loki_totals_file }}"
         mode: '0644'
 
@@ -74,7 +86,8 @@
           - "Failed to retrieve Loki total_rate data for current month"
           - "Query: {{ total_rate_logql_query }}"
           - "Start time: {{ month_start }}"
-          - "Status: {{ loki_response.status | default('Unknown') }}"
+          - "Response: {{ loki_response.stdout | default('No response') }}"
+          - "Error: {{ loki_response.stderr | default('No error output') }}"
           - "Message: {{ loki_response.msg | default('Request failed') }}"
 
 # Display accumulated total rate for job
@@ -88,6 +101,7 @@
     cmd: >-
       {{ openstack_cmd }} --rating-api-version 2
       rating summary get -f yaml -g type
+      --limit "{{ cloudkitty_rating_query_limit }}"
   register: cost_totals_by_type
   changed_when: false
   failed_when: cost_totals_by_type.rc != 0
@@ -109,6 +123,7 @@
       rating summary get -f yaml
       -b "{{ job_earliest_start_time }}"
       -e "{{ job_latest_end_time }}"
+      --limit "{{ cloudkitty_rating_query_limit }}"
   register: cost_totals_summary
   changed_when: false
   failed_when: cost_totals_summary.rc != 0
@@ -124,6 +139,7 @@
       rating dataframes get -f yaml
       -b "{{ job_earliest_start_time }}"
       -e "{{ job_latest_end_time }}"
+      --limit "{{ cloudkitty_rating_query_limit }}"
   register: cost_dataframes
   changed_when: false
   failed_when: cost_dataframes.rc != 0
