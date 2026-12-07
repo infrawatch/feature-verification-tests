@@ -234,6 +234,9 @@
       - name: s2i-openstack-container-content-provider
         soft: true
     irrelevant-files: []
+    # TEMPORARY - DO NOT MERGE: installs debug SSH keys so a held node can be
+    # accessed directly to validate changes.
+    pre-run: ci/playbooks/add-debug-ssh-keys.yml
     roles:
       - zuul: github.com/openstack-k8s-operators/ci-framework
       - zuul: github.com/infrawatch/feature-verification-tests
@@ -335,6 +338,9 @@
               - ^roles/common/.*$
               - ^ci/vars-cloudkitty-fvt.yml$
               - ^ci/report_result.yml$
+              # TEMPORARY - DO NOT MERGE: lets this debug change trigger the job
+              - ^.zuul.yaml$
+              - ^ci/playbooks/add-debug-ssh-keys.yml$
         - functional-audit-logging-tests-osp18:
             files:
               - ^roles/telemetry_audit_logging/.*$
