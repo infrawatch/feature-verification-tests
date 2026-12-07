@@ -1,0 +1,300 @@
+---
+#
+# Functional test for the disabledDashboards feature.
+#
+# Scenario A — disable and restore operator-managed dashboards:
+#   1. Pick two dashboards from the currently available ones
+#   2. Patch OSCP to add them to disabledDashboards
+#   3. Wait for MetricStorage to pick up the change
+#   4. Verify the selected dashboards are removed
+#   5. Restore disabledDashboards to empty
+#   6. Wait for MetricStorage to pick up the restore
+#   7. Verify the dashboards are available again
+#
+# Scenario B — invalid (non-existing) dashboard name:
+#   8. Patch OSCP with a bogus dashboard name
+#   9. Verify operator stays healthy and existing dashboards are unaffected
+#  10. Restore disabledDashboards
+#
+# Scenario C — user-created dashboard (not owned by the operator):
+#  11. Create a dummy PersesDashboard without MetricStorage ownership
+#  12. Add it to disabledDashboards
+#  13. Verify the operator leaves it alone (not owned, so not removed)
+#  14. Clean up dummy dashboard and restore disabledDashboards
+#
+
+- name: Get currently available PersesDashboards
+  ansible.builtin.command: >
+    oc get persesdashboards
+    --namespace={{ perses_project }}
+    --output=jsonpath='{range .items[*]}{.metadata.name}{"\n"}{end}'
+  register: available_dashboards
+  changed_when: false
+
+- name: Select two dashboards to disable
+  ansible.builtin.set_fact:
+    dashboards_to_disable: "{{ available_dashboards.stdout_lines | select | list | batch(2) | first }}"
+
+- name: Show dashboards selected for disabling
+  ansible.builtin.debug:
+    msg: "Will disable: {{ dashboards_to_disable }}"
+
+- name: Get the OSCP resource name
+  ansible.builtin.command: >
+    oc get oscp --namespace=openstack
+    --output=jsonpath='{.items[0].metadata.name}'
+  register: oscp_name
+  changed_when: false
+
+# --- Disable selected dashboards ---
+
+- name: Patch OSCP to disable selected dashboards
+  ansible.builtin.command: >
+    oc patch oscp {{ oscp_name.stdout }}
+    --namespace=openstack --type merge
+    -p '{"spec":{"telemetry":{"template":{"metricStorage":{"disabledDashboards":{{ dashboards_to_disable | to_json }}}}}}}'
+  register: patch_disable
+  changed_when: patch_disable.rc == 0
+
+- name: Wait for MetricStorage to pick up the disabledDashboards change
+  ansible.builtin.command: >
+    oc get metricstorage metric-storage
+    --output=jsonpath='{.spec.disabledDashboards}'
+  register: ms_disabled
+  changed_when: false
+  retries: 30
+  delay: 10
+  until: (ms_disabled.stdout | default('[]', true) | from_json | sort) == (dashboards_to_disable | sort)
+
+- name: Wait for disabled dashboards to be removed
+  ansible.builtin.command: >
+    oc get persesdashboard {{ item }}
+    --namespace={{ perses_project }}
+  register: disabled_check
+  changed_when: false
+  failed_when: false
+  retries: 12
+  delay: 5
+  until: disabled_check.rc != 0 and 'NotFound' in disabled_check.stderr
+  loop: "{{ dashboards_to_disable }}"
+  loop_control:
+    label: "{{ item }}"
+
+- name: TEST Verify disabled dashboards are removed
+  ansible.builtin.assert:
+    that:
+      - item.rc != 0
+      - "'NotFound' in item.stderr"
+    success_msg: "Dashboard {{ item.item }} correctly removed after disabling"
+    fail_msg: >-
+      Dashboard {{ item.item }} still exists after being added
+      to disabledDashboards
+  loop: "{{ disabled_check.results }}"
+  loop_control:
+    label: "{{ item.item }}"
+
+# --- Restore dashboards ---
+
+- name: Patch OSCP to clear disabledDashboards
+  ansible.builtin.command: >
+    oc patch oscp {{ oscp_name.stdout }}
+    --namespace=openstack --type merge
+    -p '{"spec":{"telemetry":{"template":{"metricStorage":{"disabledDashboards":[]}}}}}'
+  register: patch_restore
+  changed_when: patch_restore.rc == 0
+
+- name: Wait for MetricStorage to pick up the disabledDashboards restore
+  ansible.builtin.command: >
+    oc get metricstorage metric-storage
+    --output=jsonpath='{.spec.disabledDashboards}'
+  register: ms_restored
+  changed_when: false
+  retries: 30
+  delay: 10
+  until: ms_restored.stdout == '' or (ms_restored.stdout | from_json | length == 0)
+
+- name: Wait for restored dashboards to reappear
+  ansible.builtin.command: >
+    oc get persesdashboard {{ item }}
+    --namespace={{ perses_project }}
+  register: restored_check
+  changed_when: false
+  failed_when: false
+  retries: 12
+  delay: 5
+  until: restored_check.rc == 0
+  loop: "{{ dashboards_to_disable }}"
+  loop_control:
+    label: "{{ item }}"
+
+- name: TEST Verify dashboards are restored after clearing disabledDashboards
+  ansible.builtin.assert:
+    that:
+      - item.rc == 0
+    success_msg: "Dashboard {{ item.item }} correctly restored after clearing disabledDashboards"
+    fail_msg: >-
+      Dashboard {{ item.item }} was not restored after clearing
+      disabledDashboards
+  loop: "{{ restored_check.results }}"
+  loop_control:
+    label: "{{ item.item }}"
+
+# --- Scenario B: invalid (non-existing) dashboard name ---
+
+- name: Record dashboards before invalid-name test
+  ansible.builtin.command: >
+    oc get persesdashboards
+    --namespace={{ perses_project }}
+    --output=jsonpath='{range .items[*]}{.metadata.name}{"\n"}{end}'
+  register: dashboards_before_invalid
+  changed_when: false
+
+- name: Patch OSCP with a non-existing dashboard name
+  ansible.builtin.command: >
+    oc patch oscp {{ oscp_name.stdout }}
+    --namespace=openstack --type merge
+    -p '{"spec":{"telemetry":{"template":{"metricStorage":{"disabledDashboards":["nonexistent-dashboard-fvt-test"]}}}}}'
+  register: patch_invalid
+  changed_when: patch_invalid.rc == 0
+
+- name: Wait for MetricStorage to pick up the invalid name
+  ansible.builtin.command: >
+    oc get metricstorage metric-storage
+    --output=jsonpath='{.spec.disabledDashboards}'
+  register: ms_invalid
+  changed_when: false
+  retries: 30
+  delay: 10
+  until: >
+    ms_invalid.stdout | default('[]', true) | from_json
+    is search('nonexistent-dashboard-fvt-test')
+
+- name: TEST Verify MetricStorage is still Ready after invalid dashboard name
+  ansible.builtin.command: >
+    oc get metricstorage metric-storage
+    --output=jsonpath='{.status.conditions[?(@.type=="Ready")].status}'
+  register: ms_ready_after_invalid
+  changed_when: false
+  failed_when: ms_ready_after_invalid.stdout != "True"
+
+- name: Record dashboards after invalid-name test
+  ansible.builtin.command: >
+    oc get persesdashboards
+    --namespace={{ perses_project }}
+    --output=jsonpath='{range .items[*]}{.metadata.name}{"\n"}{end}'
+  register: dashboards_after_invalid
+  changed_when: false
+
+- name: TEST Verify existing dashboards are unaffected by invalid name
+  ansible.builtin.assert:
+    that:
+      - (dashboards_before_invalid.stdout_lines | select | sort) == (dashboards_after_invalid.stdout_lines | select | sort)
+    success_msg: "All dashboards remain present after adding a non-existing name to disabledDashboards"
+    fail_msg: >-
+      Dashboard list changed after adding a non-existing name to disabledDashboards.
+      Before: {{ dashboards_before_invalid.stdout_lines | select | sort }},
+      After: {{ dashboards_after_invalid.stdout_lines | select | sort }}
+
+- name: Restore disabledDashboards after invalid-name test
+  ansible.builtin.command: >
+    oc patch oscp {{ oscp_name.stdout }}
+    --namespace=openstack --type merge
+    -p '{"spec":{"telemetry":{"template":{"metricStorage":{"disabledDashboards":[]}}}}}'
+  register: patch_restore_invalid
+  changed_when: patch_restore_invalid.rc == 0
+
+- name: Wait for MetricStorage to pick up the restore after invalid-name test
+  ansible.builtin.command: >
+    oc get metricstorage metric-storage
+    --output=jsonpath='{.spec.disabledDashboards}'
+  register: ms_restored_invalid
+  changed_when: false
+  retries: 30
+  delay: 10
+  until: ms_restored_invalid.stdout == '' or (ms_restored_invalid.stdout | from_json | length == 0)
+
+# --- Scenario C: user-created dashboard (not owned by the operator) ---
+
+- name: Create a dummy PersesDashboard not owned by MetricStorage
+  ansible.builtin.shell: |
+    oc apply -f - <<'EOF'
+    apiVersion: perses.dev/v1alpha1
+    kind: PersesDashboard
+    metadata:
+      name: fvt-user-created-dashboard
+      namespace: {{ perses_project }}
+    spec:
+      config:
+        display:
+          name: "FVT User Created Dashboard"
+        layouts: []
+        panels: {}
+    EOF
+  register: create_dummy
+  changed_when: create_dummy.rc == 0
+
+- name: Patch OSCP to disable the user-created dashboard
+  ansible.builtin.command: >
+    oc patch oscp {{ oscp_name.stdout }}
+    --namespace=openstack --type merge
+    -p '{"spec":{"telemetry":{"template":{"metricStorage":{"disabledDashboards":["fvt-user-created-dashboard"]}}}}}'
+  register: patch_user_created
+  changed_when: patch_user_created.rc == 0
+
+- name: Wait for MetricStorage to pick up the user-created dashboard disable
+  ansible.builtin.command: >
+    oc get metricstorage metric-storage
+    --output=jsonpath='{.spec.disabledDashboards}'
+  register: ms_user_created
+  changed_when: false
+  retries: 30
+  delay: 10
+  until: >
+    ms_user_created.stdout | default('[]', true) | from_json
+    is search('fvt-user-created-dashboard')
+
+- name: Wait for reconciliation to settle
+  ansible.builtin.pause:
+    seconds: 30
+
+- name: Check if user-created dashboard still exists
+  ansible.builtin.command: >
+    oc get persesdashboard fvt-user-created-dashboard
+    --namespace={{ perses_project }}
+  register: user_dashboard_check
+  changed_when: false
+  failed_when: false
+
+- name: TEST Verify user-created dashboard is not removed by the operator
+  ansible.builtin.assert:
+    that:
+      - user_dashboard_check.rc == 0
+    success_msg: "User-created dashboard correctly left alone by the operator"
+    fail_msg: >-
+      User-created dashboard was removed even though it is not owned
+      by MetricStorage
+
+- name: Clean up dummy PersesDashboard
+  ansible.builtin.command: >
+    oc delete persesdashboard fvt-user-created-dashboard
+    --namespace={{ perses_project }}
+  changed_when: true
+  failed_when: false
+
+- name: Restore disabledDashboards after user-created test
+  ansible.builtin.command: >
+    oc patch oscp {{ oscp_name.stdout }}
+    --namespace=openstack --type merge
+    -p '{"spec":{"telemetry":{"template":{"metricStorage":{"disabledDashboards":[]}}}}}'
+  register: patch_restore_user
+  changed_when: patch_restore_user.rc == 0
+
+- name: Wait for MetricStorage to pick up the final restore
+  ansible.builtin.command: >
+    oc get metricstorage metric-storage
+    --output=jsonpath='{.spec.disabledDashboards}'
+  register: ms_final_restore
+  changed_when: false
+  retries: 30
+  delay: 10
+  until: ms_final_restore.stdout == '' or (ms_final_restore.stdout | from_json | length == 0)

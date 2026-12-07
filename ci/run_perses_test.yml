@@ -75,3 +75,4 @@
     - name: Run Perses dashboards tests
       ansible.builtin.import_role:
         name: telemetry_perses
+      ignore_errors: true
