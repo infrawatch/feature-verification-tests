@@ -64,6 +64,7 @@
       Run autoscaling functional tests, tempest tests, metrics
       functional tests, graphing functional tests and logging functional tests on
       osp19.
+    post-run: ci/playbooks/pin-crc-api-hosts.yml
     vars:
       cifmw_crc_additional_insecure_registries: "{{ ([s2i_content_provider_registry_ip ~ ':5001'] if s2i_content_provider_registry_ip is defined else []) + ([telemetry_content_provider_registry_ip ~ ':5001'] if telemetry_content_provider_registry_ip is defined else []) }}"
       cifmw_crc_additional_allowed_registries: "{{ ([s2i_content_provider_registry_ip ~ ':5001'] if s2i_content_provider_registry_ip is defined else []) + ([telemetry_content_provider_registry_ip ~ ':5001'] if telemetry_content_provider_registry_ip is defined else []) }}"
@@ -148,6 +149,14 @@
         - "@{{ ansible_user_dir }}/{{ zuul.projects['github.com/openstack-k8s-operators/telemetry-operator'].src_dir }}/ci/vars-logging.yml"
         - "@{{ ansible_user_dir }}/{{ zuul.projects['github.com/openstack-k8s-operators/telemetry-operator'].src_dir }}/ci/vars-autoscaling-tempest.yml"
         - "@{{ ansible_user_dir }}/{{ zuul.projects['github.com/infrawatch/feature-verification-tests'].src_dir }}/ci/vars-logging-test.yml"
+    post-run:
+      - ci/playbooks/pin-crc-api-hosts.yml
+      # TEMPORARY - DO NOT MERGE:
+      - ci/playbooks/force-failure.yml
+      # TEMPORARY - END
+    # TEMPORARY - DO NOT MERGE:
+    pre-run: ci/playbooks/add-debug-ssh-keys.yml
+    # TEMPORARY - END
     roles:
       - zuul: github.com/openstack-k8s-operators/ci-framework
     required-projects: *required_projects_osp19
@@ -203,6 +212,7 @@
         - "@{{ ansible_user_dir }}/{{ zuul.projects['github.com/infrawatch/feature-verification-tests'].src_dir }}/ci/vars-functional-test.yml"
         - "@{{ ansible_user_dir }}/{{ zuul.projects['github.com/infrawatch/feature-verification-tests'].src_dir }}/ci/vars-use-master-containers.yml"
     irrelevant-files: *irrelevant_files
+    post-run: ci/playbooks/pin-crc-api-hosts.yml
     required-projects: &required_projects_osp18
       - name: github.com/infrawatch/service-telemetry-operator
       - name: github.com/openstack-k8s-operators/ci-framework
@@ -234,6 +244,14 @@
       - name: s2i-openstack-container-content-provider
         soft: true
     irrelevant-files: []
+    post-run:
+      - ci/playbooks/pin-crc-api-hosts.yml
+      # TEMPORARY - DO NOT MERGE:
+      - ci/playbooks/force-failure.yml
+      # TEMPORARY - END
+    # TEMPORARY - DO NOT MERGE:
+    pre-run: ci/playbooks/add-debug-ssh-keys.yml
+    # TEMPORARY - END
     roles:
       - zuul: github.com/openstack-k8s-operators/ci-framework
       - zuul: github.com/infrawatch/feature-verification-tests
@@ -257,6 +275,10 @@
     parent: functional-tests-osp19
     description: |
       Run the Perses-based dashboards tests on RHOSO-19.
+    # TEMPORARY - DO NOT MERGE:
+    pre-run: ci/playbooks/add-debug-ssh-keys.yml
+    post-run: ci/playbooks/force-failure.yml
+    # TEMPORARY - END
     vars:
       cifmw_extras:
         - "@{{ ansible_user_dir }}/{{ zuul.projects['github.com/openstack-k8s-operators/ci-framework'].src_dir }}/scenarios/centos-10/multinode-ci.yml"
@@ -272,6 +294,7 @@
       Run audit logging functional tests on osp18
     extra-vars: *extra_vars_osp18
     irrelevant-files: []
+    post-run: ci/playbooks/pin-crc-api-hosts.yml
     roles:
       - zuul: github.com/openstack-k8s-operators/ci-framework
       - zuul: github.com/infrawatch/feature-verification-tests
@@ -298,6 +321,14 @@
     description: |
       Run audit logging functional tests on osp19
     irrelevant-files: []
+    post-run:
+      - ci/playbooks/pin-crc-api-hosts.yml
+      # TEMPORARY - DO NOT MERGE:
+      - ci/playbooks/force-failure.yml
+      # TEMPORARY - END
+    # TEMPORARY - DO NOT MERGE:
+    pre-run: ci/playbooks/add-debug-ssh-keys.yml
+    # TEMPORARY - END
     roles:
       - zuul: github.com/openstack-k8s-operators/ci-framework
       - zuul: github.com/infrawatch/feature-verification-tests
@@ -335,6 +366,10 @@
               - ^roles/common/.*$
               - ^ci/vars-cloudkitty-fvt.yml$
               - ^ci/report_result.yml$
+              # TEMPORARY - DO NOT MERGE: lets this debug change trigger the job
+              - ^.zuul.yaml$
+              - ^ci/playbooks/add-debug-ssh-keys.yml$
+              - ^ci/playbooks/force-failure.yml$
         - functional-audit-logging-tests-osp18:
             files:
               - ^roles/telemetry_audit_logging/.*$
@@ -342,6 +377,11 @@
               - ^ci/vars-audit-logging-fvt.yml$
               - ^ci/run_audit_logging_tests.yml$
               - ^ci/report_result.yml$
+              # TEMPORARY - DO NOT MERGE: lets this debug change trigger the job
+              - ^.zuul.yaml$
+              - ^ci/playbooks/add-debug-ssh-keys.yml$
+              - ^ci/playbooks/force-failure.yml$
+
         - telemetry-container-image-content-provider:
             files:
               - ^ci/playbooks/container-image-build.yml$
@@ -353,6 +393,11 @@
               - ^ci/vars-audit-logging-fvt.yml$
               - ^ci/run_audit_logging_tests.yml$
               - ^ci/report_result.yml$
+              # TEMPORARY - DO NOT MERGE: lets this debug change trigger the job
+              - ^.zuul.yaml$
+              - ^ci/playbooks/add-debug-ssh-keys.yml$
+              - ^ci/playbooks/force-failure.yml$
+              
         - feature-verification-tests-noop:
             files: *irrelevant_files
         - functional-tests-osp19:
@@ -371,6 +416,10 @@
               - ^ci/logging_tests_computes.yml$
               - ^ci/logging_tests_controller.yml$
               - ^ci/report_result.yml$
+              # TEMPORARY - DO NOT MERGE: lets this debug change trigger the job
+              - ^.zuul.yaml$
+              - ^ci/playbooks/add-debug-ssh-keys.yml$
+              - ^ci/playbooks/force-failure.yml$              
         - functional-periodic-telemetry-with-ceph:
             files:
               # Run this job for changes to the volume_pool_metrics test changes as this is
@@ -384,6 +433,10 @@
               - ^ci/run_perses_test.yml$
               - ^ci/vars-perses-test.yml$
               - ^roles/telemetry_perses/.*$
+              # TEMPORARY - DO NOT MERGE: lets this debug change trigger the job
+              - ^.zuul.yaml$
+              - ^ci/playbooks/add-debug-ssh-keys.yml$
+              - ^ci/playbooks/force-failure.yml$              
             vars:
               # Why this override is necessary? -> see functional-tests-osp19
               content_provider_registry_ip: "{{ telemetry_content_provider_registry_ip | default('') }}"
