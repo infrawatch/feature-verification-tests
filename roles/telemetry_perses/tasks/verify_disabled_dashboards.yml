@@ -218,7 +218,7 @@
 - name: Create a dummy PersesDashboard not owned by MetricStorage
   ansible.builtin.shell: |
     oc apply -f - <<'EOF'
-    apiVersion: perses.dev/v1alpha1
+    apiVersion: perses.dev/v1alpha2
     kind: PersesDashboard
     metadata:
       name: fvt-user-created-dashboard
@@ -227,11 +227,13 @@
       config:
         display:
           name: "FVT User Created Dashboard"
+        duration: 1h
         layouts: []
         panels: {}
     EOF
   register: create_dummy
   changed_when: create_dummy.rc == 0
+  failed_when: create_dummy.rc != 0
 
 - name: Patch OSCP to disable the user-created dashboard
   ansible.builtin.command: >
@@ -277,9 +279,9 @@
 - name: Clean up dummy PersesDashboard
   ansible.builtin.command: >
     oc delete persesdashboard fvt-user-created-dashboard
-    --namespace={{ perses_project }}
-  changed_when: true
-  failed_when: false
+    --namespace={{ perses_project }} --ignore-not-found
+  register: delete_dummy
+  changed_when: "'deleted' in delete_dummy.stdout"
 
 - name: Restore disabledDashboards after user-created test
   ansible.builtin.command: >
