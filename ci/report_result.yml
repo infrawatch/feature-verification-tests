@@ -62,4 +62,4 @@
     - name: Fail when there's a testcase failure
       ansible.builtin.fail:
         msg: There were {{ tasks_errored }} errors and {{ tasks_failed }} failed testcases.
-      when: ( [ tasks_failed, tasks_errored ] | sum > 0 ) and verbose_matches.rc == 0
+      when: ([tasks_failed | int, tasks_errored | int] | sum > 0) and verbose_matches.rc == 0
