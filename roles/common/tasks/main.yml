@@ -2,10 +2,19 @@
 - name: "Run pod tests"
   when:
     - common_pod_list is defined
-    - common_pod_nspace is defined
-    - common_pod_status_str is defined
-  ansible.builtin.include_tasks: "pod_tests.yml"
-  loop: "{{ common_pod_list }}"
+  block:
+    - name: Get a list of all the pods
+      ansible.builtin.shell:
+        cmd: |
+          oc get pods --all-namespaces -ojson | jq -rcj '[.items[] | { "name": .metadata.name, "status": .status.phase, "namespace": .metadata.namespace}]' | sed  's/\\//g'
+      register: _pod_output
+      changed_when: false
+
+    - name: "Check that each expected pod is present"
+      ansible.builtin.include_tasks: "pod_tests.yml"
+      vars:
+        actual_pod_list: "{{ _pod_output.stdout | from_json }}"
+      loop: "{{ common_pod_list }}"
 
 - name: "Run subscription tests"
   when:
