@@ -34,3 +34,11 @@ perses_crds:
 # PersesDatasource CR name created by the telemetry-operator
 #
 perses_datasource_name: prometheus
+
+
+#
+# percli release archive for dashboard linting (Layer 2).
+# The archive contains the percli binary at its root.
+#
+perses_percli_url: >-
+  https://github.com/perses/perses/releases/download/v0.55.1/perses_0.55.1_linux_amd64.tar.gz
