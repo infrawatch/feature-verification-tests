@@ -2,11 +2,8 @@
 - name: Run telemetry autoscaling tests on osp18
   hosts:  "{{ cifmw_target_hook_host | default('localhost')  }}"
   gather_facts: true
-  environment:
-    KUBECONFIG: "{{ cifmw_openshift_kubeconfig }}"
-    PATH: "{{ cifmw_path }}"
   vars_files:
-    - vars/common.yml
+    - vars/defaults.yml
     - vars/osp18_env.yml
   pre_tasks:
     - name: "Notify if autoscaling test is skipped by run_autoscaling_test false"
@@ -23,6 +20,9 @@
         oc get oscp -n openstack -o jsonpath='{.items[0].spec.telemetry.template.autoscaling.enabled}'
       register: autoscaling_status
       changed_when: false
+      environment:
+        KUBECONFIG: "{{ fvt_kubeconfig }}"
+        PATH: "{{ fvt_path }}"
 
     - name: "Set fact if autoscaling is enabled"
       ansible.builtin.set_fact:
@@ -38,24 +38,30 @@
       when: not autoscaling_enabled | bool
 
   tasks:
-    - block:
+    - environment:
+        KUBECONFIG: "{{ fvt_kubeconfig }}"
+        PATH: "{{ fvt_path }}"
+      block:
+        - name: Check whether the extra_vars parameters directory exists
+          ansible.builtin.stat:
+            path: "{{ fvt_basedir }}/artifacts/parameters"
+          register: fvt_parameters_dir
+
         - name: Include vars from the extra_vars files
           ansible.builtin.include_vars:
-            dir: "{{ cifmw_basedir }}/artifacts/parameters"
+            dir: "{{ fvt_basedir }}/artifacts/parameters"
+          when: fvt_parameters_dir.stat.isdir | default(false)
 
-        - community.general.make:
-            chdir: '{{ ansible_env.HOME }}/{{ zuul.projects["github.com/openstack-k8s-operators/install_yamls"].src_dir }}/devsetup'
+        - name: Create the instance the autoscaling tests scale from
+          community.general.make:
+            chdir: >-
+              {%- if zuul is defined -%}
+              {{ ansible_user_dir }}/{{ zuul.projects["github.com/openstack-k8s-operators/install_yamls"].src_dir }}/devsetup
+              {%- else -%}
+              {{ install_yamls_dir }}/devsetup
+              {%- endif -%}
             target: edpm_deploy_instance
-          tags:
-            - setup
-
-        - name: Patch observabilityclient into openstackclient
-          ansible.builtin.shell:
-            cmd: |
-              oc exec -n openstack openstackclient -- python3 -m ensurepip --upgrade
-              oc exec -n openstack openstackclient -- python3 -m pip install --upgrade aodhclient
-              oc exec -n openstack openstackclient -- python3 -m pip install --upgrade python-observabilityclient
-          when: patch_observabilityclient | default(false) | bool
+          when: fvt_create_test_vm | bool
           tags:
             - setup
 
@@ -78,6 +84,10 @@
             tasks_from: post_teardown
 
         - name: Delete test_0 VM
-          ansible.builtin.shell:
-            cmd: |
-              {{ openstack_cmd }} server delete test_0
+          ansible.builtin.command:
+            cmd: "{{ openstack_cmd }} server delete test_0"
+          register: fvt_delete_test_0
+          changed_when: fvt_delete_test_0.rc == 0
+          # The VM is absent when the tests were not run against a locally
+          # created instance; that is not a failure.
+          failed_when: false
