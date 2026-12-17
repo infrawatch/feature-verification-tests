@@ -1,0 +1,10 @@
+# TEMPORARY DEBUG CHANGE - DO NOT MERGE
+#
+# Forces the job to fail in post-run to exercise the post-run failure path.
+- name: Force job failure
+  hosts: all
+  gather_facts: false
+  tasks:
+    - name: Fail unconditionally
+      ansible.builtin.fail:
+        msg: "Forced failure from post-run playbook"

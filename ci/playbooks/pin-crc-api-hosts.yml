@@ -1,0 +1,34 @@
+---
+# Keep autohold nodes usable after the CI network is torn down.
+#
+# base-crc-cloud (review.rdoproject.org/config) attaches
+# playbooks/crc/bootstraped-ci-network-cleanup.yml as a post-run. It runs even
+# when the node is held, and removes the controller's eth1 -- the interface the
+# ci-private-network profile binds to for 192.168.122.11/24. Once it is gone
+# the controller has no route to 192.168.122.0/24, so the CRC resolver at
+# 192.168.122.10 (first entry in /etc/resolv.conf) is unreachable, api.crc.testing
+# falls through to public DNS and NXDOMAINs. Every oc call on a held node then
+# fails with:
+#
+#   dial tcp: lookup api.crc.testing on 8.8.8.8:53: no such host
+#
+# which looks like a dead cluster but is only a broken path to a healthy one.
+#
+# Inherited post-run playbooks cannot be removed by a child job, and post-run
+# runs child-first/ancestors-last, so we cannot repair the damage afterwards.
+# Instead we run before the teardown and leave behind something it does not
+# touch: an /etc/hosts entry. The API stays served on the crc node's public
+# address and its serving cert carries DNS:api.crc.testing, so pinning the name
+# keeps TLS valid.
+- name: Pin api.crc.testing so held nodes survive the CI network teardown
+  hosts: controller
+  gather_facts: false
+  tasks:
+    - name: Add api.crc.testing to /etc/hosts
+      when: "'crc' in hostvars"
+      become: true
+      ansible.builtin.lineinfile:
+        path: /etc/hosts
+        regexp: '\sapi\.crc\.testing$'
+        line: "{{ hostvars['crc'].ansible_host }} api.crc.testing"
+        state: present

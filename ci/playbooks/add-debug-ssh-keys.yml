@@ -1,0 +1,47 @@
+---
+# TEMPORARY DEBUG CHANGE - DO NOT MERGE
+#
+# Installs extra public SSH keys on every node of the job so that a node held
+# via `zuul-client autohold` can be accessed directly to validate changes.
+#
+# Used as a `pre-run` playbook so the keys are present for the whole run, not
+# just after it finishes. Keys are installed for the user Zuul connects as,
+# which is `zuul` on the controller/compute nodes and `core` on the CRC node.
+- name: Install debug SSH keys on all job nodes
+  hosts: all
+  gather_facts: false
+  vars:
+    # Public keys only - never put a private key here.
+    fvt_debug_ssh_keys:
+      - "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAi7Mwq8Gxd1skVfFAJ+E7p9Ug2CApHROS5WDaIqtFhq ayefimov@ayefimov-mac"
+  tasks:
+    - name: Install debug SSH keys
+      when: fvt_debug_ssh_keys | default([]) | length > 0
+      block:
+        - name: Ensure ~/.ssh exists
+          ansible.builtin.file:
+            path: "~/.ssh"
+            state: directory
+            mode: "0700"
+
+        - name: Append debug keys to authorized_keys
+          ansible.builtin.blockinfile:
+            path: "~/.ssh/authorized_keys"
+            create: true
+            mode: "0600"
+            marker: "# {mark} FVT DEBUG KEYS"
+            block: |-
+              {{ fvt_debug_ssh_keys | join('\n') }}
+
+        - name: Report where the keys were installed
+          ansible.builtin.debug:
+            msg: >-
+              Debug SSH keys installed for user
+              {{ ansible_user | default('unknown') }} on {{ inventory_hostname }}
+      rescue:
+        # A failing pre-run playbook makes Zuul retry the build and ends in
+        # RETRY_LIMIT, which would destroy the environment we are trying to
+        # keep. Debug tooling must never fail the job.
+        - name: Never fail the job over debug tooling
+          ansible.builtin.debug:
+            msg: "Could not install debug SSH keys on {{ inventory_hostname }}; continuing."
