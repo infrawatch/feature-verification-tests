@@ -3,11 +3,8 @@
   hosts: "{{ cifmw_target_hook_host | default('localhost')  }}"
   gather_facts: true
   ignore_errors: true
-  environment:
-    KUBECONFIG: "{{ cifmw_openshift_kubeconfig }}"
-    PATH: "{{ cifmw_path }}"
   vars_files:
-    - vars/common.yml
+    - vars/defaults.yml
     - vars/osp18_env.yml
   vars:
     common_pod_status_str: "Running"
@@ -45,7 +42,14 @@
     - name: "Verify audit logging infrastructure components"
       ansible.builtin.import_role:
         name: common
+      environment:
+        KUBECONFIG: "{{ fvt_kubeconfig }}"
+        PATH: "{{ fvt_path }}"
 
     - name: "Verify audit logging for OpenStack services"
       ansible.builtin.import_role:
         name: telemetry_audit_logging
+      environment:
+        KUBECONFIG: "{{ fvt_kubeconfig }}"
+        PATH: "{{ fvt_path }}"
+
