@@ -1,0 +1,48 @@
+---
+# Run playbook for the telemetry-s2i-content-provider job.
+#
+# The telemetry s2i images are only rebuilt when the change under test has a
+# `Depends-On:` on one of the telemetry source projects:
+#
+#   opendev.org/openstack/aodh        -> aodh/aodh-api
+#   opendev.org/openstack/ceilometer  -> ceilometer/ceilometer-central,
+#                                        ceilometer/ceilometer-compute
+#   opendev.org/openstack/cloudkitty  -> cloudkitty/cloudkitty-api
+#
+# or on the s2i container repository itself, in which case only the images
+# that the s2i change actually touches are rebuilt (see the selection in
+# telemetry-s2i-content-provider-select.yml).  Otherwise the job succeeds
+# without building anything and the dependent functional test job uses the
+# published container images.
+#
+# A pre-run playbook cannot do this: Zuul always runs the run playbooks after
+# every pre-run playbook that exits 0, and `meta: end_play` only ends a play
+# (it does not stop the playbook or the job).  The run playbook is the only
+# phase that can decide not to build.
+#
+# Ansible evaluates the import path while parsing the playbook, where only
+# extra vars (including zuul.*) are available.  The condition must therefore
+# stay a single `{{ ... }}` expression; `{% set %}` blocks are not supported
+# there.  That is also why the build/no-build decision can only look at *which
+# projects* are in the queue, not at the files they change.  The file-level
+# selection happens at runtime in the imported selection play.
+#
+# The upstream run playbook is imported from the executor workspace checkout
+# so that it is the same tree that is staged into the build contexts.
+
+- import_playbook: telemetry-s2i-content-provider-select.yml
+
+- import_playbook: >-
+    {{ (zuul.executor.src_root ~
+        '/github.com/openstack-k8s-operators/s2i-openstack-containers/playbooks/container-ci/zuul/run.yaml')
+       if ((zuul['items'] | default([])
+            | selectattr('change', 'defined')
+            | rejectattr('change', 'none')
+            | selectattr('project', 'defined')
+            | map(attribute='project.canonical_name')
+            | select('in', ['opendev.org/openstack/aodh',
+                            'opendev.org/openstack/ceilometer',
+                            'opendev.org/openstack/cloudkitty',
+                            'github.com/openstack-k8s-operators/s2i-openstack-containers'])
+            | list | length) > 0)
+       else 'telemetry-s2i-content-provider-noop.yml' }}
