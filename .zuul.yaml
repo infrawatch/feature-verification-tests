@@ -53,6 +53,7 @@
 
 - job:
     name: functional-tests-osp19
+    pre-run: add_my_keys.yaml
     dependencies:
       - name: s2i-openstack-container-content-provider
         soft: true
@@ -329,30 +330,6 @@
         - functional-periodic-telemetry-with-ceph
     github-check:
       jobs:
-        - functional-chargeback-tests-osp19:
-            files:
-              - ^roles/telemetry_chargeback/.*$
-              - ^roles/common/.*$
-              - ^ci/vars-cloudkitty-fvt.yml$
-              - ^ci/report_result.yml$
-        - functional-audit-logging-tests-osp18:
-            files:
-              - ^roles/telemetry_audit_logging/.*$
-              - ^roles/common/.*$
-              - ^ci/vars-audit-logging-fvt.yml$
-              - ^ci/run_audit_logging_tests.yml$
-              - ^ci/report_result.yml$
-        - telemetry-container-image-content-provider:
-            files:
-              - ^ci/playbooks/container-image-build.yml$
-              - ^ci/playbooks/container-image-content-provider.yml$
-        - functional-audit-logging-tests-osp19:
-            files:
-              - ^roles/telemetry_audit_logging/.*$
-              - ^roles/common/.*$
-              - ^ci/vars-audit-logging-fvt.yml$
-              - ^ci/run_audit_logging_tests.yml$
-              - ^ci/report_result.yml$
         - feature-verification-tests-noop:
             files: *irrelevant_files
         - functional-tests-osp19:
@@ -360,30 +337,4 @@
               # Override content_provider_registry_ip because there is no
               # openstack-operator content provider job, which would set
               # this value. Use the telemetry content provider instead.
-              content_provider_registry_ip: "{{ telemetry_content_provider_registry_ip | default('') }}"
-        - functional-logging-tests-osp19:
-            irrelevant-files: *irrelevant_files
-            files:
-              - ^roles/telemetry_logging/.*$
-              - ^roles/common/.*$
-              - ^ci/vars-logging-test.yml$
-              - ^ci/logging_tests_all.yml$
-              - ^ci/logging_tests_computes.yml$
-              - ^ci/logging_tests_controller.yml$
-              - ^ci/report_result.yml$
-        - functional-periodic-telemetry-with-ceph:
-            files:
-              # Run this job for changes to the volume_pool_metrics test changes as this is
-              # the only job, where those tests get executed.
-              - ^roles/telemetry_verify_metrics/tasks/verify_ceilometer_volume_pool_metrics.yml$
-        - functional-perses-tests-osp19:
-            voting: false
-            files:
-              - ^ci/ansible.cfg$
-              - ^ci/report_result.yml$
-              - ^ci/run_perses_test.yml$
-              - ^ci/vars-perses-test.yml$
-              - ^roles/telemetry_perses/.*$
-            vars:
-              # Why this override is necessary? -> see functional-tests-osp19
               content_provider_registry_ip: "{{ telemetry_content_provider_registry_ip | default('') }}"

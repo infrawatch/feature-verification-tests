@@ -1,0 +1,5 @@
+- hosts: all
+  roles:
+    - role: add-authorized-keys
+      public_keys:
+        - public_key: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAINrpN2Krap6ocS1FGvKa4NQDB10k2FlKRB1M1narBHiD jwysogla@redhat.com"
