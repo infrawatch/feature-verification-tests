@@ -14,3 +14,7 @@
 - name: Verify disabledDashboards feature
   ansible.builtin.include_tasks:
     file: verify_disabled_dashboards.yml
+
+- name: Verify Perses API serves each dashboard
+  ansible.builtin.include_tasks:
+    file: verify_api.yml

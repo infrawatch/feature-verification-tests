@@ -44,7 +44,13 @@ cifmw_edpm_prepare_kustomizations:
 #
 # Prepare dependencies and configure the tests run via hooks
 #
-pre_tests_00_enable_perses_backend:
+# Enable the Perses backend in post_infra (not pre_tests) so that it
+# is already running when the OpenStack deploy creates PersesDashboard
+# CRs.  Otherwise the perses-operator sync fails on first attempt and
+# the retry backoff means most dashboards are still missing by the
+# time the tests execute.
+#
+post_infra_00_enable_perses_backend:
   source: "{{ ansible_user_dir }}/{{ zuul.projects['github.com/openstack-k8s-operators/telemetry-operator'].src_dir }}/ci/enable-perses-backend.yml"
   type: playbook
 
