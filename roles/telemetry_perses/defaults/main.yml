@@ -34,3 +34,11 @@ perses_crds:
 # PersesDatasource CR name created by the telemetry-operator
 #
 perses_datasource_name: prometheus
+
+
+#
+# Layer 3: Per-dashboard allowlist for queries that may return no data.
+# Format: "dashboard_name:panel_title"
+# Queries matching these are allowed to return empty results.
+#
+perses_empty_query_allowlist: []
