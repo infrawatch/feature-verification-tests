@@ -1,0 +1,37 @@
+---
+#
+# Layer 3: Verify dashboard PromQL queries return data from Prometheus.
+#
+# For each expected dashboard:
+#   1. Extract the spec JSON
+#   2. Use extract_queries.py to pull out PromQL with variable substitution
+#   3. Run each query against Prometheus
+#   4. Assert at least one result (unless allowlisted)
+#
+# This is the most valuable verification layer — it catches metric name
+# or label drift between the dashboards and what's actually collected.
+#
+
+- name: Create temp directory for query extraction
+  ansible.builtin.tempfile:
+    state: directory
+    prefix: perses_queries_
+  register: queries_tmpdir
+
+- name: Copy query extraction script
+  ansible.builtin.copy:
+    src: "{{ role_path }}/files/extract_queries.py"
+    dest: "{{ queries_tmpdir.path }}/extract_queries.py"
+    mode: '0755'
+
+- name: Extract and test queries for each dashboard
+  ansible.builtin.include_tasks:
+    file: verify_queries_per_dashboard.yml
+  loop: "{{ perses_expected_dashboards }}"
+  loop_control:
+    loop_var: dashboard_name
+
+- name: Clean up temp directory
+  ansible.builtin.file:
+    path: "{{ queries_tmpdir.path }}"
+    state: absent
