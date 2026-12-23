@@ -27,27 +27,35 @@
       | grep {{ audit_service.pod_pattern }} | head -1)
       | grep "{{ audit_logging_cadf_event_pattern }}"
       | tail -1
-      | grep -oP '\{.*\}'
+      | sed 's/^[^{]*//'
   register: audit_cadf_json
   changed_when: false
-  failed_when: audit_cadf_json.rc != 0
+  failed_when: audit_cadf_json.rc != 0 or audit_cadf_json.stdout | length == 0
+
+- name: "Display raw CADF line from {{ audit_service.name }}"
+  ansible.builtin.debug:
+    msg: "{{ audit_cadf_json.stdout[:500] }}"
+  when: audit_cadf_json is succeeded
 
 - name: "Parse CADF event for {{ audit_service.name }}"
   ansible.builtin.set_fact:
     audit_cadf_event: "{{ audit_cadf_json.stdout | from_json }}"
+  when: audit_cadf_json is succeeded
 
 - name: "Display {{ audit_service.name }} CADF target value"
   ansible.builtin.debug:
     msg: "{{ audit_service.name }} target: {{ audit_cadf_event.target | default(audit_cadf_event.payload.target | default('NOT FOUND')) }}"
+  when: audit_cadf_event is defined
 
 - name: |
     TEST Verify {{ audit_service.name }} CADF events have target populated (OSPRH-37919)
   ansible.builtin.assert:
     that:
+      - audit_cadf_event is defined
       - audit_cadf_event.target is defined or (audit_cadf_event.payload is defined and audit_cadf_event.payload.target is defined)
       - (audit_cadf_event.target | default(audit_cadf_event.payload.target | default(''))) | length > 0
     fail_msg: >-
       FAILED: {{ audit_service.name }} CADF event does not have target populated.
-      Event keys: {{ audit_cadf_event.keys() | list }}
+      {{ 'Could not parse CADF JSON from pod logs.' if audit_cadf_event is not defined else 'Event keys: ' ~ (audit_cadf_event.keys() | list) | string }}
     success_msg: >-
       PASS: {{ audit_service.name }} CADF event has target populated.
