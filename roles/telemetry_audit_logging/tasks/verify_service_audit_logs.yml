@@ -18,3 +18,49 @@
   register: audit_pod_logs
   changed_when: false
   failed_when: audit_pod_logs.rc != 0
+
+- name: |
+    TEST Verify {{ audit_service.name }} CADF events have target populated (OSPRH-37919)
+  ansible.builtin.shell:
+    cmd: |
+      oc logs $(oc get pod{% if audit_service.pod_label_selector is defined %} -l {{ audit_service.pod_label_selector }}{% endif %} -n {{ audit_logging_openstack_namespace }} -o name | grep {{ audit_service.pod_pattern }} | head -1) \
+        | grep "{{ audit_logging_cadf_event_pattern }}" \
+        | tail -1 \
+        | python3 -Ic "
+import sys, json, re
+
+line = sys.stdin.read().strip()
+# Extract JSON from the log line (may have a syslog/timestamp prefix)
+match = re.search(r'\{.*\}', line)
+if not match:
+    print('ERROR: No JSON found in CADF log line')
+    print('Raw line: ' + line[:500])
+    sys.exit(1)
+
+event = json.loads(match.group())
+
+# CADF target may be at top-level or under payload depending on log format
+target = event.get('target') or event.get('payload', {}).get('target')
+
+print('Service: {{ audit_service.name }}')
+print('target value: ' + json.dumps(target, indent=2, default=str))
+
+if not target:
+    print('FAIL: target is missing or empty in CADF event')
+    sys.exit(1)
+
+# Verify target has meaningful content (id or typeURI at minimum)
+if isinstance(target, dict):
+    has_content = target.get('id') or target.get('typeURI') or target.get('name')
+else:
+    has_content = bool(target)
+
+if not has_content:
+    print('FAIL: target exists but has no meaningful content (no id/typeURI/name)')
+    sys.exit(1)
+
+print('PASS: target is populated with meaningful content')
+"
+  register: audit_payload_target
+  changed_when: false
+  failed_when: audit_payload_target.rc != 0
