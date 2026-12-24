@@ -3,7 +3,8 @@
 
 Handles two log formats:
   - JSON (keystone): {"payload": {"typeURI": "...", "target": {...}}}
-  - Python dict (other services): Context: {...}, Payload: {'typeURI': '...', 'target': {...}}
+  - Python dict (other services):
+    Context: {...}, Payload: {'typeURI': '...', 'target': {...}}
 
 Outputs the target field as JSON to stdout.
 Exit code 0 if target found, 1 otherwise.
