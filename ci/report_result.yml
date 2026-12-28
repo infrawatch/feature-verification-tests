@@ -2,8 +2,9 @@
 - name: "Create the output directory"
   hosts:
      - controller
+  gather_facts: true
   vars_files:
-    - vars/common.yml
+    - vars/defaults.yml
   tasks:
     - name: Check whether the log dir exists
       ansible.builtin.stat:
@@ -21,7 +22,7 @@
   hosts: controller
   gather_facts: true
   vars_files:
-    - vars/common.yml
+    - vars/defaults.yml
   pre_tasks:
     - name: Stop play early if we do not want to check the failures
       when:
@@ -61,4 +62,4 @@
     - name: Fail when there's a testcase failure
       ansible.builtin.fail:
         msg: There were {{ tasks_errored }} errors and {{ tasks_failed }} failed testcases.
-      when: ( [ tasks_failed, tasks_errored ] | sum > 0 ) and verbose_matches.rc == 0
+      when: ([tasks_failed | int, tasks_errored | int] | sum > 0) and verbose_matches.rc == 0
