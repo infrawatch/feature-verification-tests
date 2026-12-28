@@ -54,7 +54,7 @@
 - job:
     name: functional-tests-osp19
     dependencies:
-      - name: s2i-openstack-container-content-provider
+      - name: openstack-s2i-content-provider
         soft: true
       - name: telemetry-container-image-content-provider
         soft: true
@@ -128,7 +128,7 @@
 - job:
     name: functional-logging-tests-osp19
     dependencies:
-      - name: s2i-openstack-container-content-provider
+      - name: openstack-s2i-content-provider
         soft: true
     parent: telemetry-operator-multinode-logging
     description: |
@@ -231,7 +231,7 @@
     description: |
       Run chargeback functional tests on osp19.
     dependencies:
-      - name: s2i-openstack-container-content-provider
+      - name: openstack-s2i-content-provider
         soft: true
     irrelevant-files: []
     roles:
@@ -292,7 +292,7 @@
 - job:
     name: functional-audit-logging-tests-osp19
     dependencies:
-      - name: s2i-openstack-container-content-provider
+      - name: openstack-s2i-content-provider
         soft: true
     parent: telemetry-operator-multinode-logging
     description: |
@@ -329,6 +329,20 @@
         - functional-periodic-telemetry-with-ceph
     github-check:
       jobs:
+        - openstack-s2i-content-provider:
+            irrelevant-files: *irrelevant_files
+            vars:
+              s2i_ci_images:
+                - aodh/aodh-api
+                - ceilometer/ceilometer-central
+                - ceilometer/ceilometer-compute
+                - cloudkitty/cloudkitty-api
+              cifmw_operator_build_operators:
+                - name: telemetry-operator
+                  src: "{{ ansible_user_dir }}/src/github.com/openstack-k8s-operators/telemetry-operator"
+                - name: openstack-operator
+                  src: "{{ ansible_user_dir }}/src/github.com/openstack-k8s-operators/openstack-operator"
+                  image_base: telemetry
         - functional-chargeback-tests-osp19:
             files:
               - ^roles/telemetry_chargeback/.*$
@@ -355,12 +369,7 @@
               - ^ci/report_result.yml$
         - feature-verification-tests-noop:
             files: *irrelevant_files
-        - functional-tests-osp19:
-            vars:
-              # Override content_provider_registry_ip because there is no
-              # openstack-operator content provider job, which would set
-              # this value. Use the telemetry content provider instead.
-              content_provider_registry_ip: "{{ telemetry_content_provider_registry_ip | default('') }}"
+        - functional-tests-osp19
         - functional-logging-tests-osp19:
             irrelevant-files: *irrelevant_files
             files:
@@ -384,6 +393,3 @@
               - ^ci/run_perses_test.yml$
               - ^ci/vars-perses-test.yml$
               - ^roles/telemetry_perses/.*$
-            vars:
-              # Why this override is necessary? -> see functional-tests-osp19
-              content_provider_registry_ip: "{{ telemetry_content_provider_registry_ip | default('') }}"
