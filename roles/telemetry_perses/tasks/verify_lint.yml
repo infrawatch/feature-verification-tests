@@ -1,0 +1,75 @@
+---
+- name: Check if percli is already installed
+  ansible.builtin.stat:
+    path: /usr/local/bin/percli
+  register: percli_binary
+
+- name: Install percli
+  when: not percli_binary.stat.exists
+  block:
+    - name: Download percli release
+      ansible.builtin.get_url:
+        url: "{{ perses_percli_url }}"
+        dest: /tmp/percli.tar.gz
+        mode: '0644'
+
+    - name: Extract percli binary
+      ansible.builtin.unarchive:
+        src: /tmp/percli.tar.gz
+        dest: /tmp
+        remote_src: true
+
+    - name: Install percli to /usr/local/bin
+      ansible.builtin.copy:
+        src: /tmp/percli
+        dest: /usr/local/bin/percli
+        mode: '0755'
+        remote_src: true
+      become: true
+
+- name: Create temp directory for dashboard specs
+  ansible.builtin.tempfile:
+    state: directory
+    prefix: perses_lint_
+  register: lint_tmpdir
+
+- name: Lint each dashboard
+  block:
+    - name: Get PersesDashboard CR as JSON
+      ansible.builtin.command: >
+        oc get persesdashboard {{ item }}
+        -n {{ perses_project }} -o json
+      register: perses_cr_json
+      changed_when: false
+      loop: "{{ perses_expected_dashboards }}"
+      loop_control:
+        label: "{{ item }}"
+
+    - name: Build percli-compatible Dashboard JSON
+      ansible.builtin.shell: |
+        echo '{{ item.stdout }}' | jq -c '{
+          kind: "Dashboard",
+          metadata: {
+            name: .metadata.name,
+            project: "{{ perses_project }}"
+          },
+          spec: .spec
+        }' > {{ lint_tmpdir.path }}/{{ item.item }}.json
+      changed_when: false
+      loop: "{{ perses_cr_json.results }}"
+      loop_control:
+        label: "{{ item.item }}"
+
+    - name: TEST percli lint passes for each dashboard
+      ansible.builtin.command: >
+        percli lint -f {{ lint_tmpdir.path }}/{{ item }}.json
+      register: lint_results
+      changed_when: false
+      failed_when: lint_results.rc != 0
+      loop: "{{ perses_expected_dashboards }}"
+
+  always:
+    - name: Clean up temp directory
+      ansible.builtin.file:
+        path: "{{ lint_tmpdir.path }}"
+        state: absent
