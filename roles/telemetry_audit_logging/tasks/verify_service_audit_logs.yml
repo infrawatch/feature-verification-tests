@@ -10,7 +10,7 @@
   ansible.builtin.pause:
     seconds: "{{ audit_logging_propagation_delay }}"
 
-- name: | 
+- name: |
     TEST Check {{ audit_service.name }} API pod logs for CADF audit events
   ansible.builtin.shell:
     cmd: |
@@ -18,3 +18,47 @@
   register: audit_pod_logs
   changed_when: false
   failed_when: audit_pod_logs.rc != 0
+
+- name: "Reset target variable for {{ audit_service.name }}"
+  ansible.builtin.set_fact:
+    audit_cadf_target: ""
+
+- name: "Extract CADF target from {{ audit_service.name }} pod logs"
+  ansible.builtin.shell:
+    cmd: >
+      oc logs $(oc get pod{% if audit_service.pod_label_selector is defined %} -l {{ audit_service.pod_label_selector }}{% endif %}
+      -n {{ audit_logging_openstack_namespace }} -o name
+      | grep {{ audit_service.pod_pattern }} | head -1)
+      | grep "{{ audit_logging_cadf_event_pattern }}"
+      | tail -1
+      | python3 -I {{ role_path }}/files/parse_cadf_target.py
+  register: audit_cadf_target_result
+  changed_when: false
+  failed_when: false
+
+- name: "Display {{ audit_service.name }} CADF target"
+  ansible.builtin.debug:
+    msg: "{{ audit_service.name }} target: {{ audit_cadf_target_result.stdout }}"
+  when: audit_cadf_target_result.rc == 0
+
+- name: "Display {{ audit_service.name }} extraction error"
+  ansible.builtin.debug:
+    msg: "{{ audit_service.name }} extraction failed: {{ audit_cadf_target_result.stderr }}"
+  when: audit_cadf_target_result.rc != 0
+
+- name: "Parse target JSON for {{ audit_service.name }}"
+  ansible.builtin.set_fact:
+    audit_cadf_target: "{{ audit_cadf_target_result.stdout | from_json }}"
+  when: audit_cadf_target_result.rc == 0
+
+- name: |
+    TEST Verify {{ audit_service.name }} CADF events have target populated (OSPRH-37919)
+  ansible.builtin.assert:
+    that:
+      - audit_cadf_target | length > 0
+      - audit_cadf_target.id is defined or audit_cadf_target.typeURI is defined
+    fail_msg: >-
+      FAILED: {{ audit_service.name }} CADF event does not have target populated.
+      {{ audit_cadf_target_result.stderr | default('') }}
+    success_msg: >-
+      PASS: {{ audit_service.name }} CADF event target: {{ audit_cadf_target }}
