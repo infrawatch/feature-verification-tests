@@ -34,3 +34,11 @@ perses_crds:
 # PersesDatasource CR name created by the telemetry-operator
 #
 perses_datasource_name: prometheus
+
+
+#
+# Perses API verification settings
+#
+perses_namespace: openshift-operators
+perses_service_port: 8080
+perses_local_port: 18080

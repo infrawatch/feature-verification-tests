@@ -1,0 +1,84 @@
+---
+- name: Get bearer token for API authentication
+  ansible.builtin.command: oc whoami -t
+  register: bearer_token
+  changed_when: false
+  no_log: true
+
+- name: Start port-forward to Perses service
+  ansible.builtin.command: >
+    oc port-forward svc/perses
+    {{ perses_local_port }}:{{ perses_service_port }}
+    --namespace={{ perses_namespace }}
+  async: 120
+  poll: 0
+  register: port_forward_job
+  changed_when: false
+
+- name: Wait for port-forward to be ready
+  ansible.builtin.wait_for:
+    port: "{{ perses_local_port }}"
+    host: 127.0.0.1
+    timeout: 30
+
+- name: Wait for dashboards to appear in Perses API
+  ansible.builtin.uri:
+    url: >-
+      https://127.0.0.1:{{ perses_local_port }}/api/v1/projects/{{ perses_project }}/dashboards
+    method: GET
+    headers:
+      Authorization: "Bearer {{ bearer_token.stdout }}"
+    validate_certs: false
+    return_content: true
+    status_code: [200]
+  register: perses_dashboard_list
+  no_log: true
+  until: >-
+    perses_dashboard_list.status == 200 and
+    (perses_dashboard_list.json | length) >= (perses_expected_dashboards | length)
+  retries: 12
+  delay: 10
+
+- name: Query Perses API for each expected dashboard
+  ansible.builtin.uri:
+    url: >-
+      https://127.0.0.1:{{ perses_local_port }}/api/v1/projects/{{ perses_project }}/dashboards/{{ item }}
+    method: GET
+    headers:
+      Authorization: "Bearer {{ bearer_token.stdout }}"
+    validate_certs: false
+    return_content: true
+    status_code: [200]
+  register: perses_api_results
+  failed_when: false
+  no_log: true
+  loop: "{{ perses_expected_dashboards }}"
+  loop_control:
+    label: "{{ item }}"
+
+- name: Build filtered results for assertion
+  ansible.builtin.set_fact:
+    perses_api_summary: >-
+      {{ perses_api_results.results | map('dict2items')
+         | map('selectattr', 'key', 'in', ['item', 'status', 'msg'])
+         | map('items2dict') | list }}
+
+- name: TEST Verify Perses API serves each dashboard
+  ansible.builtin.assert:
+    that:
+      - item.status == 200
+    success_msg: "Perses API serves dashboard {{ item.item }}"
+    fail_msg: >-
+      Perses API did not serve dashboard {{ item.item }}.
+      status={{ item.status | default('N/A') }},
+      msg={{ item.msg | default('') }}
+  loop: "{{ perses_api_summary }}"
+  loop_control:
+    label: "{{ item.item }}"
+
+- name: Stop port-forward
+  ansible.builtin.async_status:
+    jid: "{{ port_forward_job.ansible_job_id }}"
+  register: port_forward_result
+  failed_when: false
+  changed_when: false

@@ -44,7 +44,8 @@ cifmw_edpm_prepare_kustomizations:
 #
 # Prepare dependencies and configure the tests run via hooks
 #
-pre_tests_00_enable_perses_backend:
+# Run after COO so the Perses backend is ready before dashboards are created
+post_infra_00_enable_perses_backend:
   source: "{{ ansible_user_dir }}/{{ zuul.projects['github.com/openstack-k8s-operators/telemetry-operator'].src_dir }}/ci/enable-perses-backend.yml"
   type: playbook
 
