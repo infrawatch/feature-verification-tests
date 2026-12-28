@@ -1,0 +1,163 @@
+---
+- name: Select the telemetry s2i images to rebuild
+  hosts: builder
+  # The selection runs git in the Zuul workspace, so it needs ansible_user_dir
+  # and the same workspace layout as the upstream shared/run.yaml play.
+  gather_facts: true
+  vars:
+    telemetry_s2i_workspace_root: "{{ zuul_user_dir | default(ansible_user_dir) }}"
+    telemetry_s2i_repo: >-
+      {{ telemetry_s2i_workspace_root }}/{{
+         zuul.projects[s2i_ci_container_project].src_dir }}
+    # Telemetry source projects whose Depends-On changes are built into the
+    # s2i images.
+    telemetry_s2i_opendev_projects:
+      - opendev.org/openstack/aodh
+      - opendev.org/openstack/ceilometer
+      - opendev.org/openstack/cloudkitty
+    # s2i image targets per telemetry component.  This is the same set of
+    # targets that `build.sh resolve` reports from image-mappings.yaml.
+    telemetry_s2i_component_targets:
+      aodh:
+        - aodh/aodh-api
+      ceilometer:
+        - ceilometer/ceilometer-central
+        - ceilometer/ceilometer-compute
+      cloudkitty:
+        - cloudkitty/cloudkitty-api
+    telemetry_s2i_all_targets: >-
+      {{ telemetry_s2i_component_targets.values() | flatten | list }}
+    # Changes to these paths affect every maintained image (shared build
+    # tooling, the global source list, the image-to-variable mapping, or the
+    # base image), so they rebuild all telemetry images.
+    telemetry_s2i_shared_paths:
+      - '^build\.sh$'
+      - '^tools/'
+      - '^playbooks/'
+      - '^containers/sources\.txt$'
+      - '^containers/image-mappings\.yaml$'
+      - '^containers/base/'
+  tasks:
+    - name: Collect the changes in the Zuul queue
+      ansible.builtin.set_fact:
+        telemetry_s2i_changes: >-
+          {{ zuul['items'] | default([])
+             | selectattr('change', 'defined')
+             | rejectattr('change', 'none')
+             | selectattr('project', 'defined')
+             | list }}
+
+    - name: Record the telemetry source projects in the queue
+      ansible.builtin.set_fact:
+        telemetry_s2i_opendev_changes: >-
+          {{ telemetry_s2i_changes
+             | map(attribute='project.canonical_name')
+             | select('in', telemetry_s2i_opendev_projects)
+             | unique
+             | list }}
+
+    - name: Record the s2i container repository changes in the queue
+      ansible.builtin.set_fact:
+        telemetry_s2i_container_changes: >-
+          {# A Zuul branch item (no change) has no oldrev/newrev and cannot be
+             diffed; only change items are relevant here. #}
+          {%- set ns = namespace(changes=[]) -%}
+          {%- for item in telemetry_s2i_changes
+                if item.project.canonical_name == s2i_ci_container_project
+                and item.oldrev | default('')
+                and item.newrev | default('') -%}
+            {%- set ns.changes = ns.changes + [item] -%}
+          {%- endfor -%}
+          {{ ns.changes }}
+
+    # Zuul does not expose a change's file list to jobs (`zuul.items` carries
+    # oldrev/newrev but not `files`), so derive it from the checkout.  Both
+    # commits are in the workspace clone: the merger checked out the branch and
+    # merged the change, and oldrev is the change's base commit.
+    - name: Determine the files changed by the s2i Depends-On
+      ansible.builtin.command:
+        argv:
+          - git
+          - diff
+          - --name-only
+          - --no-renames
+          - "{{ item.oldrev }}"
+          - "{{ item.newrev }}"
+          - --
+        chdir: "{{ telemetry_s2i_repo }}"
+      register: telemetry_s2i_diff
+      changed_when: false
+      # A failed diff falls back to rebuilding every telemetry image below.
+      failed_when: false
+      loop: "{{ telemetry_s2i_container_changes }}"
+      loop_control:
+        label: "{{ item.project.canonical_name }}@{{ item.newrev }}"
+
+    - name: Select the affected telemetry s2i image targets
+      ansible.builtin.set_fact:
+        telemetry_s2i_images: >-
+          {# Assignments into a namespace, not plain `set`: Jinja scopes plain
+             variables to the enclosing {% for %} body, so accumulating with
+             `{% set selected = selected + [...] %}` inside a loop silently
+             drops the additions. #}
+          {%- set ns = namespace(shared=false, selected=[]) -%}
+          {%- set files = telemetry_s2i_diff.results | default([])
+                          | selectattr('rc', 'defined')
+                          | selectattr('rc', 'equalto', 0)
+                          | map(attribute='stdout_lines')
+                          | flatten
+                          | list -%}
+          {%- set shared_re = telemetry_s2i_shared_paths | join('|') -%}
+          {%- for path in files -%}
+            {%- if path is match(shared_re) -%}
+              {%- set ns.shared = true -%}
+            {%- elif path is match('^containers/(aodh|ceilometer|cloudkitty)/') -%}
+              {%- set parts = path.split('/') -%}
+              {%- set component = parts[1] -%}
+              {# `containers/<component>/<image>/...` is image-specific; any
+                 other path under the component (sources.txt, common/, locks)
+                 affects every image of that component. #}
+              {%- if (component ~ '/' ~ parts[2]) in telemetry_s2i_all_targets -%}
+                {%- set ns.selected = ns.selected
+                     + [component ~ '/' ~ parts[2]] -%}
+              {%- else -%}
+                {%- set ns.selected = ns.selected
+                     + telemetry_s2i_component_targets[component] -%}
+              {%- endif -%}
+            {%- endif -%}
+          {%- endfor -%}
+          {# An opendev Depends-On is applied at component granularity.  This is
+             a superset of `build.sh auto-detect`, which may narrow the target
+             set using sources.txt; rebuilding the whole component is still
+             correct and avoids a second copy of the upstream resolver. #}
+          {%- for project in telemetry_s2i_opendev_changes -%}
+            {%- set ns.selected = ns.selected
+                 + telemetry_s2i_component_targets[
+                     project | regex_replace('^.*/', '')] -%}
+          {%- endfor -%}
+          {# Shared build inputs, or changes we could not classify (empty or
+             failed diff), rebuild everything: a superset is always safe. #}
+          {%- if ns.shared or
+                (ns.selected | length == 0 and
+                 (telemetry_s2i_container_changes | length > 0 or
+                  telemetry_s2i_opendev_changes | length > 0)) -%}
+            {%- set ns.selected = telemetry_s2i_all_targets -%}
+          {%- endif -%}
+          {{ ns.selected | unique | list }}
+
+    - name: Report the selected telemetry s2i image targets
+      ansible.builtin.debug:
+        msg: >-
+          Rebuilding telemetry s2i image targets:
+          {{ telemetry_s2i_images | join(', ') | default('(none)', true) }}
+          {%- if telemetry_s2i_images | length == 0 %}
+          (s2i_ci_images stays unset, so the shared provider builds all images)
+          {%- endif %}
+
+    - name: Select the image targets used by the shared provider
+      ansible.builtin.set_fact:
+        # Job vars are inventory host vars in Zuul, so this play fact takes
+        # precedence over any s2i_ci_images job var when shared/run.yaml
+        # re-evaluates it.
+        s2i_ci_images: "{{ telemetry_s2i_images }}"
+      when: telemetry_s2i_images | length > 0

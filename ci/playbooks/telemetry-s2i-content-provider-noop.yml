@@ -1,0 +1,20 @@
+---
+# Imported by telemetry-s2i-content-provider-run.yml when the change under
+# test has no Depends-On on a telemetry source project (aodh, ceilometer or
+# cloudkitty) and no Depends-On on the s2i container repository.
+#
+# The provider job succeeds without publishing any images, so the dependent
+# functional test job keeps using the published container images.  It must
+# not return `s2i_content_provider_*` variables, otherwise the consumer
+# would try to pull images that were never built.
+- name: Skip telemetry s2i image rebuilds
+  hosts: builder
+  gather_facts: false
+  tasks:
+    - name: Report that no telemetry s2i images will be built
+      ansible.builtin.debug:
+        msg: >-
+          No Depends-On on aodh, ceilometer, cloudkitty or the
+          s2i-openstack-containers repository was found.
+          Skipping the telemetry s2i builds; dependent jobs will use the
+          published container images.
