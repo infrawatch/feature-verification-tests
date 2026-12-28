@@ -27,11 +27,35 @@ Variable required for all tasks to run
 For pod_tests.yml tasks:
 
     common_pod_list
-      - list of pods to validate
-    common_pod_status_str
-      - status of pods to check
-    common_pod_nspace
-      - list of projects where pods exist
+      (list) the list of pods to validate
+      Each list value can take one of two forms
+      - (string) the names of the pods to validate
+      - (dict) with name, nspace, status_str and (optionally) test_id elements.
+      When a list of strings is used, the other values (listed below) are required.
+      When the list of  dicts is used, the types match the vars below
+
+      The name is treated as a regular expression anchored at the start of
+      the pod name, so "logging-loki-ingester" matches
+      "logging-loki-ingester-0" as well as pods with a generated suffix
+      (e.g. Deployment replicas). Bare pod and StatefulSet names still match
+      exactly.
+
+    common_pod_test_id (optional)
+      - (string) polarion ID number for each test.
+        This is used as the default value for common_pod_list.test_id
+    common_pod_status_str (optional)
+      - (string) status of pods to check e.g. "Running", "Completed", etc.
+        Written as the STATUS column of `oc get pods`. The pod list is built
+        from the pod phase, so "Completed" and "Error" are mapped to
+        "Succeeded" and "Failed" respectively before the comparison.
+        This is used as the default value for common_pod_list.status_str
+        It is required when a list entry does not define status_str
+        (for example, a string entry).
+    common_pod_nspace (optional)
+      - (string) The namespace where the pod should exist.
+        This is also used as default for the common_pod_list.nspace
+        It is required when a list entry does not define nspace
+        (for example, a string entry).
 
 
 For subscription_tests.yml tasks:
@@ -121,7 +145,12 @@ can be set at the play level.
           common_pod_status_str: "Running"
           common_pod_nspace: openstack
           common_pod_list:
-            - openstackclient
+            - name: openstackclient
+              # the nspace, status_str and test_id will default to the
+              # common_pod_* vars
+            - name: cluster-logging-operator
+              nspace: openshift-logging
+              # the status_str and test_id will default to the common_pod_* vars
 
       - name: "Verify subscription"
         ansible.builtin.import_role:
